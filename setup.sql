@@ -1,10 +1,10 @@
 -- Roommate Match database. Run once in Supabase: SQL Editor > New query > paste > Run.
--- FIRST change the class code on the line marked below. Share it only with your batch.
+-- The class code is fixed. The page sends it for every new entry.
 
 create extension if not exists pgcrypto with schema extensions;
 
 create table public.settings (class_code text not null);
-insert into public.settings values ('CHANGE-ME');   -- <== your class code
+insert into public.settings values ('SPJ-023');
 
 create table public.profiles (
   roll         text primary key check (roll ~ '^[0-9]{3}$'),
@@ -13,6 +13,9 @@ create table public.profiles (
   data         jsonb not null,
   wants        text,            -- roll number this person asked to room with
   leave_pair   boolean not null default false,   -- paired, and asked to undo it
+  declined     text[] not null default '{}',     -- roll numbers whose requests this person declined
+  fails        int not null default 0,           -- wrong passcodes in a row
+  locked_until timestamptz,
   updated_at   timestamptz not null default now()
 );
 
@@ -20,14 +23,24 @@ create table public.profiles (
 alter table public.settings enable row level security;
 alter table public.profiles enable row level security;
 
--- Checks a passcode. There is deliberately no lockout after wrong tries.
+-- Checks a passcode; 5 wrong tries lock that roll number for 15 minutes. While locked,
+-- even the right passcode is refused and anyone signed in is signed out by the page.
 create function public.rm_check(p_roll text, p_pin text) returns text
 language plpgsql security definer set search_path = public, extensions as $$
+declare r profiles; wait constant text := 'Too many wrong tries. This Roll No is locked for 15 minutes.';
 begin
-  if exists(select 1 from profiles where roll = upper(trim(p_roll)) and pin_hash = crypt(p_pin, pin_hash)) then
+  select * into r from profiles where roll = upper(trim(p_roll)) for update;
+  if not found then return 'No entry for that roll number and passcode.'; end if;
+  if r.locked_until > now() then return wait; end if;
+  if r.pin_hash = crypt(p_pin, r.pin_hash) then
+    update profiles set fails = 0, locked_until = null where roll = r.roll;
     return null;
   end if;
-  return 'No entry for that roll number and passcode.';
+  update profiles set
+    fails = case when fails >= 4 then 0 else fails + 1 end,
+    locked_until = case when fails >= 4 then now() + interval '15 minutes' end
+  where roll = r.roll;
+  return case when r.fails >= 4 then wait else 'No entry for that roll number and passcode.' end;
 end $$;
 
 -- Out of the pool means: ticked "I already have a roommate", or two people who chose each other.
@@ -56,7 +69,8 @@ begin
   if found then
     err := rm_check(k, p_pin);
     if err is not null then
-      return jsonb_build_object('error', 'This roll number is already registered. Sign in with its passcode to edit it.');
+      return jsonb_build_object('error', case when err like 'Too many%' then err
+        else 'This roll number is already registered. Sign in with its passcode to edit it.' end);
     end if;
     -- gender is fixed after the first submission
     update profiles set data = p_data || jsonb_build_object('roll', k, 'g', g), updated_at = now() where roll = k;
@@ -70,10 +84,10 @@ begin
     insert into profiles (roll, gender, pin_hash, data)
     values (k, g, crypt(p_pin, gen_salt('bf')), p_data || jsonb_build_object('roll', k, 'g', g));
   end if;
-  -- ticking "I already have a roommate" drops open requests to and from you (a recorded pair stays)
+  -- ticking "I already have a roommate" drops requests sent to you; your own request stays, so ticking cannot be used to pick again
   if coalesce(p_data->>'taken', '') = 'true'
      and not exists(select 1 from profiles a join profiles b on b.roll = a.wants and b.wants = a.roll where a.roll = k) then
-    update profiles set wants = null where roll = k or wants = k;
+    update profiles set wants = null where wants = k;
   end if;
   return jsonb_build_object('ok', true);
 end $$;
@@ -91,12 +105,14 @@ begin
     'partner', (select jsonb_build_object('n', o.data->>'n', 'roll', o.roll, 'asked', m.leave_pair, 'theirs', o.leave_pair)
                 from profiles m join profiles o on o.roll = m.wants and o.wants = m.roll where m.roll = k),
     'incoming', coalesce((select jsonb_agg(roll) from profiles where wants = k and not rm_is_locked(roll)), '[]'::jsonb),
+    'declinedby', coalesce((select jsonb_agg(roll) from profiles where k = any(declined)), '[]'::jsonb),
     'pool',    coalesce((select jsonb_agg(o.data) from profiles o, profiles m
                 where m.roll = k and o.roll <> k and o.gender = m.gender and not rm_is_locked(o.roll)), '[]'::jsonb));
 end $$;
 
--- Pick someone (sends a request; picking them back accepts), decline or withdraw a request,
--- or ask to undo a pairing. A pairing ends only once BOTH partners have asked.
+-- Pick someone (sends a request; picking them back accepts), decline a request, or ask to undo
+-- a pairing. One request at a time, it cannot be withdrawn, and nobody can ask again after being
+-- declined. A pairing ends only once BOTH partners have asked.
 create function public.rm_match(p_roll text, p_pin text, p_other text, p_action text) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare k text := upper(trim(p_roll)); o text := trim(p_other); w text; err text;
@@ -106,8 +122,8 @@ begin
   if err is not null then return jsonb_build_object('error', err); end if;
   select b.roll into w from profiles a join profiles b on b.roll = a.wants and b.wants = a.roll where a.roll = k;
   if p_action = 'cancel' then
-    if w is null then                       -- not paired: withdraw your own request
-      update profiles set wants = null where roll = k;
+    if w is null then
+      return jsonb_build_object('error', 'A request cannot be withdrawn.');
     else
       update profiles set leave_pair = true where roll = k;
       if (select leave_pair from profiles where roll = w) then
@@ -118,6 +134,9 @@ begin
     update profiles set leave_pair = false where roll = k;
   elsif p_action = 'decline' then
     update profiles set wants = null where roll = o and wants = k and not rm_is_locked(k);
+    if found then
+      update profiles set declined = array_append(array_remove(declined, o), o) where roll = k;
+    end if;
   elsif p_action = 'pick' then
     if not exists(select 1 from profiles a, profiles b
                   where a.roll = k and b.roll = o and k <> o and a.gender = b.gender) then
@@ -126,7 +145,13 @@ begin
     if rm_is_locked(k) or rm_is_locked(o) then
       return jsonb_build_object('error', 'One of you already has a roomie.');
     end if;
-    update profiles set wants = o, leave_pair = false where roll = k;
+    if exists(select 1 from profiles where roll = k and wants <> o) then
+      return jsonb_build_object('error', 'You already have a request out. You cannot pick anyone else.');
+    end if;
+    if exists(select 1 from profiles where roll = o and k = any(declined) and wants is distinct from k) then
+      return jsonb_build_object('error', 'They declined your request, so you cannot ask again.');
+    end if;
+    update profiles set wants = o, leave_pair = false, declined = array_remove(declined, o) where roll = k;
     if exists(select 1 from profiles where roll = o and wants = k) then   -- accepted
       update profiles set leave_pair = false where roll in (k, o);
       update profiles set wants = null where wants in (k, o) and roll not in (k, o);
@@ -141,6 +166,7 @@ create function public.rm_forget() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   update profiles set wants = null, leave_pair = false where wants = old.roll;
+  update profiles set declined = array_remove(declined, old.roll) where old.roll = any(declined);
   return old;
 end $$;
 create trigger profiles_forget after delete on public.profiles

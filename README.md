@@ -2,18 +2,56 @@
 
 **Find a roommate you can actually live with for a year.**
 
-Roomie-match is a small web app for students choosing who to share a hostel room with. You describe how you live, it compares that with your batchmates, and it shows your top 5 matches with the reasons behind each one.
+Roomie-match is a web app for one class group choosing who to share a room with. You describe how you live, it compares that with your classmates, and it shows your top 5 matches with the reasons behind each one.
 
 **Live site:** https://sviren02.github.io/Roomie-match/
 
+## Contents
+
+- [How to use it](#how-to-use-it)
+- [Rules for picking a roommate](#rules-for-picking-a-roommate)
+- [Signing in and lockout](#signing-in-and-lockout)
+- [What it looks at](#what-it-looks-at)
+- [How matching works](#how-matching-works)
+- [Privacy and limits](#privacy-and-limits)
+- [For the organiser](#for-the-organiser)
+- [How it is built](#how-it-is-built)
+- [Set up your own copy](#set-up-your-own-copy)
+
 ## How to use it
 
-1. **My details:** fill in the form and submit. You need the class code for your first submission. Your passcode is then shown to you: the first 3 letters of your name and 3 random digits, for example `pri482`. Note it down.
-2. **Best match:** see your top 5, what you match on and what to talk about first.
-3. **Pick:** agree with the person, then pick them. They see the request when they sign in and open Best match, where they accept or decline. No email or message is sent, so tell them to check.
-4. **Roomies:** once accepted, you both leave the pool and appear here as a pair.
+1. **My details:** fill in **every field** and press Submit. The class code is `SPJ-023` and is filled in for you.
+2. **Note your passcode.** It is created for you: the first 3 letters of your name and 3 random digits, for example `pri482`.
+3. **Best match:** see your top 5, what you match on and what to talk about first.
+4. **Pick one person.** Talk to them first: the request cannot be withdrawn.
+5. **They respond.** They sign in, open Best match and press Accept or Decline. No email or message is sent, so tell them to check.
+6. **Roomies:** once accepted, you both leave the pool and appear as a pair.
 
-You can sign in with your Roll No and passcode and edit your details as often as you like. Either roommate can cancel a pairing, which puts both back in the pool.
+You can sign in with your Roll No and passcode and edit your details as often as you like.
+
+## Rules for picking a roommate
+
+| Situation | What happens |
+|---|---|
+| You pick someone | A request is sent. You are both still in the pool |
+| You want to pick someone else while it is open | Not allowed |
+| You want to withdraw it | Not allowed |
+| You receive a request while yours is open | You can decline it, but not accept it |
+| They accept | The pair locks and you both leave the pool. Other requests to either of you are dropped |
+| They decline | You can pick someone else, but cannot ask that person again. They can still pick you later |
+| They pair with someone else | Your request is dropped and you can pick again |
+| One partner wants to undo a pair | They ask from Best match. You stay paired |
+| Both partners ask to undo | Both return to the pool |
+
+- You can only pick someone of the same gender.
+- A dealbreaker clash is shown as a warning. It does not block a pairing.
+- **I already have a roommate** (under My details) takes you out of the pool and drops requests sent to you. A request you already sent stays open, so ticking the box does not let you pick again.
+
+## Signing in and lockout
+
+- Your **Roll No and passcode** open your entry. Capital letters in the passcode do not matter.
+- **5 wrong passcodes in a row lock that Roll No for 15 minutes.** While locked, even the right passcode is refused, and anyone signed in to it is signed out the next time the page checks.
+- The count resets after a correct sign-in.
 
 ## What it looks at
 
@@ -28,11 +66,10 @@ You can sign in with your Roll No and passcode and edit your details as often as
 | Living together | Handling disagreements, splitting expenses |
 | Preferences | Division (A, B or C) and hometown |
 
-Every field must be filled before an entry can be submitted. There is also a section on hobbies, free time, plans during and after the MBA, and favourite sports leagues (pick as many as you follow, with a team for each). It helps start a conversation and **never changes the score**.
+The form also asks about your age, languages, background before the MBA, hobbies, free time, plans during and after the MBA, favourite sports leagues (as many as you follow, with a team for each) and a fun fact. These help start a conversation and **never change the score**.
 
 ## How matching works
 
-- You are only matched with people of the same gender.
 - For each factor you say how much it matters: **Don't care** (not counted), **Nice to have** (weight 1), **Very important** (weight 3) or **Dealbreaker** (weight 5).
 - For some habits you also say the most you would accept in a roommate. For the others, closer answers score higher.
 - Fit is checked in both directions: how well they suit you, and how well you suit them. The score is 70% the average of the two and 30% the lower one, so a one-sided match does not look better than it is.
@@ -46,43 +83,48 @@ Every field must be filled before an entry can be submitted. There is also a sec
 
 The score compares what people say about themselves. It helps you shortlist, but it does not replace a conversation.
 
-## When a pairing locks
+## Privacy and limits
 
-A pairing locks only when **both people pick each other**. All of these must be true:
+**Share the link with your class group only.** The class code is written in this repository and in the page, so it does not keep anyone out.
 
-- Both have submitted, are of the same gender and are not the same person.
-- Neither is already paired or has ticked "I already have a roommate".
-- Each confirms with their own passcode.
+- Anyone who registers can see the details of everyone of the gender they chose. Gender and Roll No are not verified.
+- The Roomies page is public. It shows names and Roll Nos of pairs, never answers or reasons.
+- Passcodes are stored hashed, but a generated passcode has only 1,000 possibilities for a given name. The lockout slows guessing and does not make it impossible.
+- Anyone who knows your Roll No can lock you out for 15 minutes by entering wrong passcodes.
+- A request that is never answered stays open until the organiser clears it.
+- Someone who bypasses the page and writes to the database directly can save a malformed entry that stops Best match loading for others. Delete that entry to recover.
 
-A one-sided pick is only a request: nobody leaves the pool, and it can be withdrawn or declined. You can have one request out at a time. Once a pair locks, other requests to or from either person are dropped. **Undoing a pair needs both partners:** each asks from Best match, and until both have, they stay paired. Deleting an entry also releases anyone paired with it. A dealbreaker clash is flagged but does not block a pairing.
+## For the organiser
 
-## Privacy
+All of these are done in the Supabase dashboard of the project.
 
-- **Classmates of your gender who register can see the details you enter.** Only add what you are comfortable sharing.
-- **The Roomies page is public.** It shows names and Roll Nos of pairs, never answers or reasons.
-- Passcodes are stored hashed. There is no lockout after wrong tries, and a generated passcode has only 1,000 possibilities for a given name, so someone determined could guess one. Do not enter anything you would mind a stranger editing or reading.
-- The website cannot read the database tables directly. It goes through a few server functions that check the passcode or class code.
+- **See the data:** open **Table Editor**. `profiles` holds the entries and `settings` holds the class code.
+- **Forgotten passcode or wrong registration:** delete that row in `profiles`, and the person can submit again. This also releases anyone paired with them or waiting on them.
+- **Clear a request that is never answered** (SQL Editor, with the sender's Roll No):
+  ```sql
+  update public.profiles set wants = null where roll = '000';
+  ```
+- **End a lockout early:**
+  ```sql
+  update public.profiles set fails = 0, locked_until = null where roll = '000';
+  ```
+- **Roll numbers** are 3 digits, one per student.
+- **Inactivity:** a free Supabase project can pause after about a week without use. Restore it from the dashboard.
 
-## Built with
+## How it is built
 
 - A single `index.html` file: plain HTML, CSS and JavaScript, with no build step
 - [Supabase](https://supabase.com) (Postgres) for the shared database
 - GitHub Pages for hosting
+- [`setup.sql`](setup.sql) holds the database tables and the rules. The website cannot read the tables directly: it goes through server functions that check the passcode or class code
 
 The Supabase URL and publishable key in `index.html` are meant to be public. The secret and `service_role` keys must never be added to this repository.
 
-If the two Supabase values in `index.html` are left empty, the app runs in **demo mode**: entries stay in the browser and made-up classmates are shown.
-
-## For the organiser
-
-- **Share the class code privately.** Do not write it in this repository.
-- **Forgotten passcode or wrong registration:** delete that row in the Supabase `profiles` table, and the person can submit again.
-- **Roll numbers** are 3 digits and must be unique across all divisions.
-- **Inactivity:** a free Supabase project can pause after about a week without use. Restore it from the Supabase dashboard.
+If the two Supabase values in `index.html` are left empty, the app runs in **demo mode**: entries stay in the browser, made-up classmates are shown, and there is no lockout.
 
 ## Set up your own copy
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. Open [`setup.sql`](setup.sql), replace `CHANGE-ME` with your class code, and run it once in the Supabase **SQL Editor**. Do not commit your real code.
+2. Run [`setup.sql`](setup.sql) once in the Supabase **SQL Editor**. To use a different class code, change `SPJ-023` there and in `index.html`.
 3. Put your project URL and publishable key in the `SUPABASE_URL` and `SUPABASE_KEY` line of `index.html`.
 4. In your GitHub repository, open **Settings → Pages** and deploy from the `main` branch.

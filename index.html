@@ -211,6 +211,7 @@ const rank=(me,cs)=>cs.filter(c=>c.g===me.g).map(c=>match(me,c))
 // Paste your Supabase project URL and publishable key here. Left empty, the page runs as a demo on this device only.
 const SUPABASE_URL="https://pvciutjosglqnchnbklg.supabase.co", SUPABASE_KEY="sb_publishable_wHSaSPL_YV32akZMhKE9ew_jZnhsgpe";
 const LIVE=!!(SUPABASE_URL&&SUPABASE_KEY);
+const CLASS_CODE="SPJ-023";   // one class group, so everyone uses the same code
 const read=(s,k,d)=>{try{return JSON.parse(window[s].getItem(k))??d}catch(e){return d}};
 const write=(s,k,v)=>{try{window[s].setItem(k,JSON.stringify(v))}catch(e){}};
 let session=read("sessionStorage","rm-session",null);
@@ -284,9 +285,9 @@ function demo(fn,a){
   const k="r:"+a.p_roll.trim(), row=db[k], keep=()=>{write("localStorage","rm-demo",db);return {ok:true}};
   if(fn==="rm_submit"){
     if(row&&row.pin!==a.p_pin)return {error:"This roll number is already registered. Sign in with its passcode to edit it."};
-    db[k]={pin:a.p_pin,wants:row?.wants||null,leave:row?.leave||false,data:{...a.p_data,roll:k.slice(2),g:row?row.data.g:a.p_data.g}};
+    db[k]={pin:a.p_pin,wants:row?.wants||null,leave:row?.leave||false,declined:row?.declined||[],data:{...a.p_data,roll:k.slice(2),g:row?row.data.g:a.p_data.g}};
     // ticking "I already have a roommate" drops open requests to and from you
-    if(a.p_data.taken&&!(db["r:"+db[k].wants]?.wants===k.slice(2))){db[k].wants=null;for(const v of Object.values(db))if(v.wants===k.slice(2))v.wants=null}
+    if(a.p_data.taken&&!(db["r:"+db[k].wants]?.wants===k.slice(2))){for(const v of Object.values(db))if(v.wants===k.slice(2))v.wants=null}
     return keep();
   }
   if(!row||row.pin!==a.p_pin)return {error:"No entry for that roll number and passcode."};
@@ -294,22 +295,26 @@ function demo(fn,a){
   if(fn==="rm_match"){
     const mate=partnerOf(row)?db["r:"+row.wants]:null;
     if(a.p_action==="cancel"){
-      if(!mate){row.wants=null;row.leave=false}   // a request, or a made-up classmate who agrees at once
+      if(!mate)return {error:"A request cannot be withdrawn."};
+      if(!db["r:"+row.wants]){row.wants=null}   // a made-up classmate agrees at once
       else{row.leave=true;if(mate.leave){row.wants=mate.wants=null;row.leave=mate.leave=false}}
     }
     else if(a.p_action==="stay")row.leave=false;
-    else if(a.p_action==="decline"){if(them?.wants===me&&!locked(row))them.wants=null}
+    else if(a.p_action==="decline"){if(them?.wants===me&&!locked(row)){them.wants=null;row.declined=[...(row.declined||[]),a.p_other]}}
     else{
       const t=them?.data||sample(a.p_other);
       if(!t||t.roll===me||t.g!==row.data.g)return {error:"That person is not available."};
       if(locked(row)||(them?locked(them):t.taken))return {error:"One of you already has a roomie."};
-      row.wants=t.roll;row.leave=false;if(them)them.leave=false;
+      if(row.wants&&row.wants!==t.roll)return {error:"You already have a request out. You cannot pick anyone else."};
+      if(them?.declined?.includes(me)&&them.wants!==me)return {error:"They declined your request, so you cannot ask again."};
+      row.declined=(row.declined||[]).filter(x=>x!==t.roll);row.wants=t.roll;row.leave=false;if(them)them.leave=false;
     }
     return keep();
   }
   const others=Object.entries(db).filter(([x,v])=>x!==k&&v.data.g===row.data.g&&!locked(v)).map(([,v])=>v.data);
   const p=partnerOf(row);
-  return {me:row.data,wants:row.wants,partner:p&&{n:p.n,roll:p.roll,asked:!!row.leave,theirs:!!db["r:"+p.roll]?.leave},
+  return {me:row.data,wants:row.wants,
+    declinedby:Object.values(db).filter(v=>v.declined?.includes(me)).map(v=>v.data.roll),partner:p&&{n:p.n,roll:p.roll,asked:!!row.leave,theirs:!!db["r:"+p.roll]?.leave},
     incoming:Object.values(db).filter(v=>v.wants===me&&!locked(v)).map(v=>v.data.roll),
     pool:[...others,...samples(row.data.g).filter(s=>!s.taken&&s.roll!==row.wants)]};
 }
@@ -323,16 +328,20 @@ function samples(g){
 function take(r){
   seen=JSON.stringify(r);
   pool=r.pool.map(clean);mine=clean(r.me);
-  links={wants:r.wants||null,partner:r.partner||null,incoming:r.incoming||[]};
+  links={wants:r.wants||null,partner:r.partner||null,incoming:r.incoming||[],declinedby:r.declinedby||[]};
 }
+// Five wrong passcodes lock a Roll No. Whoever is signed in to it is signed out.
+let alarm="";
+const lockedOut=e=>String(e||"").startsWith("Too many wrong tries");
+function kick(msg){signOut();tab="me";alarm=msg;render()}
 async function load(roll,pin){
   const r=await api("rm_load",{p_roll:roll,p_pin:pin});
-  if(r.error)return r.error;
+  if(r.error){if(session&&lockedOut(r.error))kick(r.error);return r.error}
   session={roll:clean(r.me).roll,pin};write("sessionStorage","rm-session",session);
   take(r);return "";
 }
 async function run(job){
-  if(busy)return; busy=true; turn++; note=ok=""; render();
+  if(busy)return; busy=true; turn++; note=ok=alarm=""; render();
   note=await job()||""; busy=false; render();
 }
 // Passcode: first 3 letters of the name (padded with x) and 3 random digits, for example pri482.
@@ -364,15 +373,16 @@ const submit=()=>run(async()=>{
   const gaps=missing(P);
   if(gaps.length)return `Fill in every field before submitting. Still empty: ${gaps.slice(0,5).join(", ")}${gaps.length>5?` and ${gaps.length-5} more`:""}.`;
   const pin=session?session.pin:makePass(P.n);
-  const r=await api("rm_submit",{p_roll:roll,p_pin:pin,p_class:cred.cls,p_data:P});
-  if(r.error)return r.error;
+  const r=await api("rm_submit",{p_roll:roll,p_pin:pin,p_class:CLASS_CODE,p_data:P});
+  if(r.error){if(session&&lockedOut(r.error))kick(r.error);return r.error}
   const first=!session, err=await load(roll,pin); if(err)return err;
   P.roll=session.roll;save();
   ok=first?`Submitted. Your passcode is <b>${esc(pin)}</b>. Note it down: you need it with your Roll No to edit your details.`:"Your details are updated.";
 });
 const signIn=()=>run(async()=>{
   const code=cred.spin.trim().toLowerCase(), r=await api("rm_load",{p_roll:cred.sroll,p_pin:code});
-  if(r.error)return r.error;
+  if(r.error){alarm=r.error;return ""}
+  alarm="";
   P=clean(r.me);save();cred.pin=code;cred.spin="";
   session={roll:P.roll,pin:cred.pin};write("sessionStorage","rm-session",session);take(r);
   ok="Your saved details are loaded. Edit and press Update.";
@@ -398,10 +408,12 @@ const loadBoard=()=>run(async()=>{
 });
 // Quietly checks for new entries while Best match or Roomies is open; redraws only if something changed.
 async function refresh(){
-  if(busy||document.hidden||tab==="me"||(tab==="res"&&!session))return;
+  if(busy||document.hidden||(tab!=="board"&&!session))return;
   const at=turn, on=tab, who=session;
   const r=await api(on==="board"?"rm_board":"rm_load",on==="board"?{}:{p_roll:who.roll,p_pin:who.pin});
-  if(at!==turn||on!==tab||who!==session||r.error)return;   // the user did something meanwhile
+  if(at!==turn||on!==tab||who!==session)return;   // the user did something meanwhile
+  if(r.error){if(session&&lockedOut(r.error))kick(r.error);return}
+  if(on==="me")return;   // only checking for a lock, so typing is never interrupted
   if(on==="board"){if(JSON.stringify(r)===JSON.stringify(board))return;board=r}
   else{if(JSON.stringify(r)===seen)return;take(r)}
   note="";render();
@@ -410,7 +422,7 @@ setInterval(refresh,15000);
 document.addEventListener("visibilitychange",refresh);
 function signOut(){
   turn++;
-  links={wants:null,partner:null,incoming:[]};armed="";
+  links={wants:null,partner:null,incoming:[]};armed=alarm="";
   session=pool=null;P=blank();Object.assign(cred,{pin:"",cls:"",sroll:"",spin:""});note=ok="";
   try{sessionStorage.removeItem("rm-session");localStorage.removeItem("rm-draft");localStorage.removeItem(KEY)}catch(e){}
   render();
@@ -424,7 +436,7 @@ function meView(){
     :`<div class="card"><h3>Already submitted? Edit your details</h3><div class="fields">${box("sroll","Roll No (3 digits)","text")}${box("spin","Passcode")}</div><p><button class="primary" id="in">Sign in</button></p></div>`;
   const end=`<h2>${session?"Save your changes":"Submit"}</h2><div class="card">
   ${session?"":`<p class="mute">Your passcode is created for you when you submit: the first 3 letters of your name and 3 random digits.</p>`}
-  ${session||!LIVE?"":`<div class="fields">${box("cls","Class code")}</div>`}
+  <p class="mute">Class code: <b>${CLASS_CODE}</b> (filled in for you)</p>
   <p><label><input type="checkbox" id="f-taken"${P.taken?" checked":""}> I already have a roommate (lock me and take me out of the pool)</label></p>
   <p class="mute">Classmates of your gender who sign up can see what you enter here. Once you have a roomie, both names and Roll Nos show on the Roomies page, which anyone with the link can see. Your answers and reasons never show there. You have answered ${answered(P)} of ${Q.length} questions.</p>
   ${status()}<p><button class="primary" id="send"${busy?" disabled":""}>${busy?"Saving...":session?"Update my details":"Submit my details"}</button></p></div>`;
@@ -438,6 +450,17 @@ function band(r){
 // Buttons that change a match need a second press.
 const btn=(action,roll,label,primary)=>{const key=action+":"+roll;
   return `<button${primary?' class="primary"':""} data-act="${action}" data-roll="${esc(roll)}"${busy?" disabled":""}>${armed===key?"Press again to confirm":label}</button>`};
+// One request at a time: it cannot be withdrawn, and a decline cannot be asked again.
+function matchActions(roll,n){
+  const open=links.wants;
+  if(links.incoming.includes(roll))return `<span class="pill good">${n} picked you</span>`+
+    (open&&open!==roll?`${btn("decline",roll,"Decline")}<span class="mute">You already have a request out, so you cannot accept.</span>`
+      :btn("pick",roll,"Accept",true)+btn("decline",roll,"Decline"));
+  if(open===roll)return `<span class="pill warn">Waiting for ${n} to accept</span>`;
+  if((links.declinedby||[]).includes(roll))return `<span class="pill bad">${n} declined your request</span>`;
+  if(open)return `<span class="mute">You cannot pick anyone else while your request is open.</span>`;
+  return btn("pick",roll,`Pick ${n} as my roomie`,true);
+}
 function card(r,i){
   const [cls,word]=band(r), n=esc(r.c.n||"Unnamed"), c=r.c;
   const list=x=>x.map(y=>y.q[2].toLowerCase()).join(", ");
@@ -453,8 +476,7 @@ function card(r,i){
   ${r.breakers.length?`<p class="bad"><b>Dealbreaker:</b> ${[...new Set(r.breakers.map(b=>b.q[2].toLowerCase()))].join(", ")}.</p>`:""}
   <ul class="chat yes"><li>${r.good.length?`<b>Matches on</b> ${list(r.good.slice(0,4))}.`:"No clear strengths yet."}</li>${shared.length?`<li><b>You both like</b> ${esc(shared.slice(0,6).join(", "))}.</li>`:""}</ul>
   <ul class="chat no"><li>${r.bad.length?`<b>Talk about</b> ${list(r.bad.slice(0,3))}.<span class="mute">${r.bad[0].q[7]}</span>`:"No notable friction."}</li></ul>
-  <p class="row">${links.incoming.includes(c.roll)?`<span class="pill good">${n} picked you</span>${btn("pick",c.roll,"Accept",true)}${btn("decline",c.roll,"Decline")}`
-    :links.wants===c.roll?`<span class="pill warn">Waiting for ${n} to accept</span>${btn("cancel",c.roll,"Withdraw")}`:btn("pick",c.roll,`Pick ${n} as my roomie`,true)}</p></div>`;
+  <p class="row">${matchActions(c.roll,n)}</p></div>`;
 }
 const tips=`<div class="card"><h3>Before you say yes</h3><p>Meet them, agree a few ground rules, and ask your college whether rooms can be changed mid-year.</p></div>`;
 // A pairing ends only when both partners ask for it.
@@ -475,7 +497,7 @@ function resView(){
   const list=ranked.filter(([r,i])=>i<5||links.incoming.includes(r.c.roll)||links.wants===r.c.roll);
   if(!list.length)return status()+`<div class="card"><h3>No one to rank yet</h3><p>Everyone has a roomie, or nobody else has submitted. Check again later.</p><p><button id="again">Refresh</button></p></div>`;
   const a=all[0], top=Math.min(all.length,5);
-  return status()+(asked?`<div class="card"><h3>${asked} roomie request${asked>1?"s":""} for you</h3><p>Accept or decline on the card below.</p></div>`:"")+`<h2>Top ${top>1?top+" matches":"match"}</h2><p class="mute">${a.breakers.length?"Everyone available has a dealbreaker clash with you.":a.score<70?"No strong match yet.":`Best match: <b>${esc(a.c.n)}</b>.`} ${all.length} still in the pool. Updates by itself. <button id="again">Refresh</button></p><p class="mute">Picking someone sends them a request. You leave the pool once they accept. You can have one request out at a time.</p>`+list.map(([r,i])=>card(r,i)).join("")+tips;
+  return status()+(asked?`<div class="card"><h3>${asked} roomie request${asked>1?"s":""} for you</h3><p>Accept or decline on the card below.</p></div>`:"")+`<h2>Top ${top>1?top+" matches":"match"}</h2><p class="mute">${a.breakers.length?"Everyone available has a dealbreaker clash with you.":a.score<70?"No strong match yet.":`Best match: <b>${esc(a.c.n)}</b>.`} ${all.length} still in the pool. Updates by itself. <button id="again">Refresh</button></p><p class="mute">Picking someone sends them a request. You leave the pool only if they accept. You can have one request at a time and cannot withdraw it: you can pick someone else only if they decline or pair with someone else.</p>`+list.map(([r,i])=>card(r,i)).join("")+tips;
 }
 function boardView(){
   const who=x=>`${esc(x.n)} - ${esc(x.roll)}`;
@@ -488,10 +510,10 @@ function boardView(){
 }
 function render(){
   for(const t of ["me","res","board"])$("t-"+t).setAttribute("aria-pressed",t===tab);
-  $("view").innerHTML=(LIVE?"":`<p class="warn"><b>Demo mode.</b> Entries are saved only on this device, and the "Example" people are made up.</p>`)+(tab==="me"?meView():tab==="res"?resView():boardView());
+  $("view").innerHTML=(LIVE?"":`<p class="warn"><b>Demo mode.</b> Entries are saved only on this device, and the "Example" people are made up.</p>`)+(alarm?`<p class="bad" role="alert">${esc(alarm)}</p>`:"")+(tab==="me"?meView():tab==="res"?resView():boardView());
 }
 function go(t){
-  turn++;tab=t;note=ok="";armed="";
+  turn++;tab=t;note=ok=alarm="";armed="";
   if(t==="board")loadBoard();
   else if(t==="res"&&session)run(()=>load(session.roll,session.pin));else render();
 }
