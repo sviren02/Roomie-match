@@ -226,7 +226,7 @@ const opts=(list,val,ph)=>`<option value="">${ph}</option>`+list.map((o,i)=>`<op
 const teamBoxes=x=>x.leagues.filter(l=>l!==NOSPORT).map(l=>`<label>${LEAGUES[l]} team<input id="x-team-${l}" data-team="${l}" list="teams-${l}" maxlength="40" value="${esc(x.teams[l]||"")}" placeholder="Pick or type a team"><datalist id="teams-${l}">${(TEAMS[l]||[]).map(t=>`<option value="${t}">`).join("")}</datalist></label>`).join("");
 function trivia(p){
   const x=p.x, pick=([k,label,l])=>`<label>${label}<select id="x-${k}" data-one="${k}">${opts(l,x[k],"Choose")}</select></label>`;
-  return `<h2>About you, just for fun</h2><p class="mute">Optional. This never changes the score. It shows common ground and gives you things to talk about.</p><div class="card">`+
+  return `<h2>About you, just for fun</h2><p class="mute">This never changes the score. It shows common ground and gives you things to talk about.</p><div class="card">`+
   MANY.map(([k,label,l,hint])=>`<fieldset class="q"><legend>${label}</legend><p class="mute">${hint}</p><div class="chips">${l.map((o,i)=>`<label><input type="checkbox" id="x-${k}-${i}" data-many="${k}" value="${i}"${x[k].includes(i)?" checked":""}>${o}</label>`).join("")}</div></fieldset>`).join("")+
   `<fieldset class="q"><legend>Favourite sports leagues</legend><p class="mute">Pick every league you follow, then name your team for each.</p><div class="chips">${LEAGUES.map((o,i)=>`<label><input type="checkbox" id="x-league-${i}" data-league="${i}" value="${i}"${x.leagues.includes(i)?" checked":""}>${o}</label>`).join("")}</div><div class="fields" id="team-boxes">${teamBoxes(x)}</div></fieldset>`+
   `<div class="q"><div class="fields">${ONE.map(pick).join("")}</div>
@@ -284,7 +284,7 @@ function demo(fn,a){
   const k="r:"+a.p_roll.trim(), row=db[k], keep=()=>{write("localStorage","rm-demo",db);return {ok:true}};
   if(fn==="rm_submit"){
     if(row&&row.pin!==a.p_pin)return {error:"This roll number is already registered. Sign in with its passcode to edit it."};
-    db[k]={pin:a.p_pin,wants:row?.wants||null,data:{...a.p_data,roll:k.slice(2),g:row?row.data.g:a.p_data.g}};
+    db[k]={pin:a.p_pin,wants:row?.wants||null,leave:row?.leave||false,data:{...a.p_data,roll:k.slice(2),g:row?row.data.g:a.p_data.g}};
     // ticking "I already have a roommate" drops open requests to and from you
     if(a.p_data.taken&&!(db["r:"+db[k].wants]?.wants===k.slice(2))){db[k].wants=null;for(const v of Object.values(db))if(v.wants===k.slice(2))v.wants=null}
     return keep();
@@ -292,19 +292,24 @@ function demo(fn,a){
   if(!row||row.pin!==a.p_pin)return {error:"No entry for that roll number and passcode."};
   const me=k.slice(2), them=db["r:"+a.p_other];
   if(fn==="rm_match"){
-    if(a.p_action==="cancel"){const o=db["r:"+row.wants];if(o?.wants===me)o.wants=null;row.wants=null}
+    const mate=partnerOf(row)?db["r:"+row.wants]:null;
+    if(a.p_action==="cancel"){
+      if(!mate){row.wants=null;row.leave=false}   // a request, or a made-up classmate who agrees at once
+      else{row.leave=true;if(mate.leave){row.wants=mate.wants=null;row.leave=mate.leave=false}}
+    }
+    else if(a.p_action==="stay")row.leave=false;
     else if(a.p_action==="decline"){if(them?.wants===me&&!locked(row))them.wants=null}
     else{
       const t=them?.data||sample(a.p_other);
       if(!t||t.roll===me||t.g!==row.data.g)return {error:"That person is not available."};
       if(locked(row)||(them?locked(them):t.taken))return {error:"One of you already has a roomie."};
-      row.wants=t.roll;
+      row.wants=t.roll;row.leave=false;if(them)them.leave=false;
     }
     return keep();
   }
   const others=Object.entries(db).filter(([x,v])=>x!==k&&v.data.g===row.data.g&&!locked(v)).map(([,v])=>v.data);
   const p=partnerOf(row);
-  return {me:row.data,wants:row.wants,partner:p&&{n:p.n,roll:p.roll},
+  return {me:row.data,wants:row.wants,partner:p&&{n:p.n,roll:p.roll,asked:!!row.leave,theirs:!!db["r:"+p.roll]?.leave},
     incoming:Object.values(db).filter(v=>v.wants===me&&!locked(v)).map(v=>v.data.roll),
     pool:[...others,...samples(row.data.g).filter(s=>!s.taken&&s.roll!==row.wants)]};
 }
@@ -337,12 +342,27 @@ function makePass(name){
   if(!cred.pin.startsWith(start))cred.pin=start+String(crypto.getRandomValues(new Uint32Array(1))[0]%1000).padStart(3,"0");
   return cred.pin;
 }
+// Every field has to be filled before an entry can be submitted.
+function missing(p){
+  const out=[], need=(ok,label)=>{if(!ok)out.push(label)}, x=p.x;
+  for(const [k,label] of INFO)if(!["div","roll","town"].includes(k))need(p[k].trim(),label);
+  need(p.town.trim()&&p.town!=="Other","Hometown");
+  for(const q of Q)need(p.a[q[0]]!=null&&(q[5]!=="t"||p.t[q[0]]!=null),q[2]);
+  for(const [k,label] of MANY)need(x[k].length,label);
+  need(x.leagues.length,"Favourite sports leagues");
+  for(const l of x.leagues)if(l!==NOSPORT)need((x.teams[l]||"").trim(),LEAGUES[l]+" team");
+  for(const [k,label] of ONE)need(x[k]!=null,label);
+  need(x.note.trim(),"Anything else about you");
+  return out;
+}
 const submit=()=>run(async()=>{
   const roll=P.roll.trim().toUpperCase();
   if(!P.n.trim())return "Enter your name.";
   if(!P.g)return "Choose your gender.";
   if(!/^\d{3}$/.test(roll))return "Enter your Roll No as 3 digits, for example 027.";
   if(!P.div)return "Choose your division.";
+  const gaps=missing(P);
+  if(gaps.length)return `Fill in every field before submitting. Still empty: ${gaps.slice(0,5).join(", ")}${gaps.length>5?` and ${gaps.length-5} more`:""}.`;
   const pin=session?session.pin:makePass(P.n);
   const r=await api("rm_submit",{p_roll:roll,p_pin:pin,p_class:cred.cls,p_data:P});
   if(r.error)return r.error;
@@ -437,10 +457,17 @@ function card(r,i){
     :links.wants===c.roll?`<span class="pill warn">Waiting for ${n} to accept</span>${btn("cancel",c.roll,"Withdraw")}`:btn("pick",c.roll,`Pick ${n} as my roomie`,true)}</p></div>`;
 }
 const tips=`<div class="card"><h3>Before you say yes</h3><p>Meet them, agree a few ground rules, and ask your college whether rooms can be changed mid-year.</p></div>`;
+// A pairing ends only when both partners ask for it.
+function undoPair(m){
+  const n=esc(m.n), mate=m.roll;
+  if(m.asked)return `<p class="warn">You asked to undo this pairing. You stay paired until ${n} agrees.</p><p>${btn("stay",mate,"Stay paired")}</p>`;
+  if(m.theirs)return `<p class="warn">${n} wants to undo this pairing. You stay paired unless you agree.</p><p>${btn("cancel",mate,"Agree and rejoin the pool")}</p>`;
+  return `<p class="mute">Undoing needs both of you to agree.</p><p>${btn("cancel",mate,"Ask to undo the pairing")}</p>`;
+}
 function resView(){
   if(!session)return `<div class="card"><h3>Submit your details first</h3><p>Your top 5 appears here once you have submitted, or signed in.</p></div>`;
   if(busy||!pool)return `<div class="card">${busy?"Loading the latest entries...":""}${status()}<p><button id="again">Try again</button></p></div>`;
-  if(links.partner)return status()+`<div class="card"><h3>\u{1F512} You and ${esc(links.partner.n)} are roomies</h3><p>Roll No ${esc(links.partner.roll)}. You are both out of the pool. The Roomies page shows your names together, never the reasons.</p><p>${btn("cancel",links.partner.roll,"Undo pairing and rejoin the pool")}</p></div>`+tips;
+  if(links.partner)return status()+`<div class="card"><h3>\u{1F512} You and ${esc(links.partner.n)} are roomies</h3><p>Roll No ${esc(links.partner.roll)}. You are both out of the pool. The Roomies page shows your names together, never the reasons.</p>${undoPair(links.partner)}</div>`+tips;
   if(mine.taken)return status()+`<div class="card"><h3>\u{1F512} You are marked as having a roommate</h3><p>${btn("rejoin",session.roll,"Undo and rejoin the pool")}</p></div>`;
   if(!answered(mine)&&!links.incoming.length)return `<div class="card"><h3>Answer the questions first</h3><p>Fill in your habits under My details and press Update. Then your top 5 appears here.</p></div>`;
   const all=rank(mine,pool), ranked=all.map((r,i)=>[r,i]), asked=links.incoming.length;
@@ -455,7 +482,7 @@ function boardView(){
   // your own row gets an undo button when you are signed in
   const undo=x=>{const me=session?.roll;
     if(!me||(x.roll!==me&&x.mate?.roll!==me))return "";
-    return x.mate?btn("cancel",x.roll===me?x.mate.roll:x.roll,"Undo pairing"):btn("rejoin",me,"Rejoin the pool")};
+    return x.mate?`<button id="again">Manage pairing</button>`:btn("rejoin",me,"Rejoin the pool")};
   const rows=(board||[]).map(x=>`<div class="row q"><span style="flex:1;min-width:0">${x.mate?`<b>${who(x)}</b> roomie with <b>${who(x.mate)}</b>`:`<b>${who(x)}</b> has a roomie`}</span><span role="img" aria-label="Locked">\u{1F512}</span>${undo(x)}</div>`).join("");
   return `<h2>Roomies</h2><p class="mute">These people are out of the pool.</p>${status()}<div class="card">${busy?"Loading...":rows||"No roomies yet."}</div><p><button id="reload">Refresh</button></p>`;
 }
