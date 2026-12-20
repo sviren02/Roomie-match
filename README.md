@@ -10,7 +10,7 @@ Roomie-match is a small web app for students choosing who to share a hostel room
 
 1. **My details:** fill in the form and submit. You need the class code for your first submission. Your passcode is then shown to you: the first 3 letters of your name and 3 random digits, for example `pri482`. Note it down.
 2. **Best match:** see your top 5, what you match on and what to talk about first.
-3. **Pick:** agree with the person, then pick them. They accept or decline on their own Best match page.
+3. **Pick:** agree with the person, then pick them. They see the request when they sign in and open Best match, where they accept or decline. No email or message is sent, so tell them to check.
 4. **Roomies:** once accepted, you both leave the pool and appear here as a pair.
 
 You can sign in with your Roll No and passcode and edit your details as often as you like. Either roommate can cancel a pairing, which puts both back in the pool.
@@ -54,7 +54,7 @@ A pairing locks only when **both people pick each other**. All of these must be 
 - Neither is already paired or has ticked "I already have a roommate".
 - Each confirms with their own passcode.
 
-A one-sided pick is only a request: nobody leaves the pool, and it can be withdrawn or declined. You can have one request out at a time. Once a pair locks, other requests to or from either person are dropped. Either partner can cancel on their own, which unlocks both. A dealbreaker clash is flagged but does not block a pairing.
+A one-sided pick is only a request: nobody leaves the pool, and it can be withdrawn or declined. You can have one request out at a time. Once a pair locks, other requests to or from either person are dropped. Either partner can undo it on their own, from Best match or Roomies, which puts both back in the pool. A dealbreaker clash is flagged but does not block a pairing.
 
 ## Privacy
 
