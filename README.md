@@ -28,7 +28,7 @@ You can sign in with your Roll No and passcode and edit your details as often as
 | Living together | Handling disagreements, splitting expenses |
 | Preferences | Division (A, B or C) and hometown |
 
-There is also an optional section on hobbies, free time, sports and MBA plans. It helps start a conversation and **never changes the score**.
+There is also an optional section on hobbies, free time, plans during and after the MBA, and favourite sports leagues (pick as many as you follow, with a team for each). It helps start a conversation and **never changes the score**.
 
 ## How matching works
 
@@ -45,6 +45,16 @@ There is also an optional section on hobbies, free time, sports and MBA plans. I
 | Below 70 | Risky for a full year |
 
 The score compares what people say about themselves. It helps you shortlist, but it does not replace a conversation.
+
+## When a pairing locks
+
+A pairing locks only when **both people pick each other**. All of these must be true:
+
+- Both have submitted, are of the same gender and are not the same person.
+- Neither is already paired or has ticked "I already have a roommate".
+- Each confirms with their own passcode.
+
+A one-sided pick is only a request: nobody leaves the pool, and it can be withdrawn or declined. You can have one request out at a time. Once a pair locks, other requests to or from either person are dropped. Either partner can cancel on their own, which unlocks both. A dealbreaker clash is flagged but does not block a pairing.
 
 ## Privacy
 
