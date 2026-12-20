@@ -323,23 +323,30 @@ async function run(job){
   if(busy)return; busy=true; turn++; note=ok=""; render();
   note=await job()||""; busy=false; render();
 }
+// Passcode: first 3 letters of the name (padded with x) and 3 random digits, for example pri482.
+function makePass(name){
+  const start=(name.normalize("NFD").toLowerCase().replace(/[^a-z]/g,"")+"xxx").slice(0,3);
+  // keep the same one when a failed submit is retried
+  if(!cred.pin.startsWith(start))cred.pin=start+String(crypto.getRandomValues(new Uint32Array(1))[0]%1000).padStart(3,"0");
+  return cred.pin;
+}
 const submit=()=>run(async()=>{
-  const roll=P.roll.trim().toUpperCase(), pin=cred.pin;
+  const roll=P.roll.trim().toUpperCase();
   if(!P.n.trim())return "Enter your name.";
   if(!P.g)return "Choose your gender.";
   if(!/^\d{3}$/.test(roll))return "Enter your Roll No as 3 digits, for example 027.";
   if(!P.div)return "Choose your division.";
-  if(pin.length<6)return "Use a passcode of 6 or more characters.";
+  const pin=session?session.pin:makePass(P.n);
   const r=await api("rm_submit",{p_roll:roll,p_pin:pin,p_class:cred.cls,p_data:P});
   if(r.error)return r.error;
   const first=!session, err=await load(roll,pin); if(err)return err;
   P.roll=session.roll;save();
-  ok=first?"Submitted. You can come back and edit it any time.":"Your details are updated.";
+  ok=first?`Submitted. Your passcode is <b>${esc(pin)}</b>. Note it down: you need it with your Roll No to edit your details.`:"Your details are updated.";
 });
 const signIn=()=>run(async()=>{
-  const r=await api("rm_load",{p_roll:cred.sroll,p_pin:cred.spin});
+  const code=cred.spin.trim().toLowerCase(), r=await api("rm_load",{p_roll:cred.sroll,p_pin:code});
   if(r.error)return r.error;
-  P=clean(r.me);save();cred.pin=cred.spin;cred.spin="";
+  P=clean(r.me);save();cred.pin=code;cred.spin="";
   session={roll:P.roll,pin:cred.pin};write("sessionStorage","rm-session",session);take(r);
   ok="Your saved details are loaded. Edit and press Update.";
 });
@@ -378,10 +385,11 @@ function signOut(){
 const box=(id,label,type="password")=>`<label>${label}<input id="c-${id}" data-cred="${id}" type="${type}" value="${esc(cred[id])}"${id==="sroll"?' inputmode="numeric" maxlength="3"':""} autocomplete="off"></label>`;
 const status=()=>(note?`<p class="bad" role="alert">${esc(note)}</p>`:"")+(ok?`<p class="good" role="status">${ok}</p>`:"");
 function meView(){
-  const top=session?`<div class="card row"><span style="flex:1;min-width:0">Editing the entry for Roll No <b>${esc(session.roll)}</b></span><button id="out">Sign out</button></div>`
+  const top=session?`<div class="card row"><span style="flex:1;min-width:0">Editing the entry for Roll No <b>${esc(session.roll)}</b> · Passcode <b>${esc(session.pin)}</b></span><button id="out">Sign out</button></div>`
     :`<div class="card"><h3>Already submitted? Edit your details</h3><div class="fields">${box("sroll","Roll No (3 digits)","text")}${box("spin","Passcode")}</div><p><button class="primary" id="in">Sign in</button></p></div>`;
   const end=`<h2>${session?"Save your changes":"Submit"}</h2><div class="card">
-  <div class="fields">${box("pin",session?"Your passcode":"Choose a passcode (6 or more characters)")}${session||!LIVE?"":box("cls","Class code")}</div>
+  ${session?"":`<p class="mute">Your passcode is created for you when you submit: the first 3 letters of your name and 3 random digits.</p>`}
+  ${session||!LIVE?"":`<div class="fields">${box("cls","Class code")}</div>`}
   <p><label><input type="checkbox" id="f-taken"${P.taken?" checked":""}> I already have a roommate (lock me and take me out of the pool)</label></p>
   <p class="mute">Classmates of your gender who sign up can see what you enter here. Once you have a roomie, both names and Roll Nos show on the Roomies page, which anyone with the link can see. Your answers and reasons never show there. You have answered ${answered(P)} of ${Q.length} questions.</p>
   ${status()}<p><button class="primary" id="send"${busy?" disabled":""}>${busy?"Saving...":session?"Update my details":"Submit my details"}</button></p></div>`;
