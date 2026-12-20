@@ -28,7 +28,7 @@ You can sign in with your Roll No and passcode and edit your details as often as
 | Living together | Handling disagreements, splitting expenses |
 | Preferences | Division (A, B or C) and hometown |
 
-There is also an optional section on hobbies, free time, plans during and after the MBA, and favourite sports leagues (pick as many as you follow, with a team for each). It helps start a conversation and **never changes the score**.
+Every field must be filled before an entry can be submitted. There is also a section on hobbies, free time, plans during and after the MBA, and favourite sports leagues (pick as many as you follow, with a team for each). It helps start a conversation and **never changes the score**.
 
 ## How matching works
 
@@ -54,13 +54,13 @@ A pairing locks only when **both people pick each other**. All of these must be 
 - Neither is already paired or has ticked "I already have a roommate".
 - Each confirms with their own passcode.
 
-A one-sided pick is only a request: nobody leaves the pool, and it can be withdrawn or declined. You can have one request out at a time. Once a pair locks, other requests to or from either person are dropped. Either partner can undo it on their own, from Best match or Roomies, which puts both back in the pool. A dealbreaker clash is flagged but does not block a pairing.
+A one-sided pick is only a request: nobody leaves the pool, and it can be withdrawn or declined. You can have one request out at a time. Once a pair locks, other requests to or from either person are dropped. **Undoing a pair needs both partners:** each asks from Best match, and until both have, they stay paired. Deleting an entry also releases anyone paired with it. A dealbreaker clash is flagged but does not block a pairing.
 
 ## Privacy
 
 - **Classmates of your gender who register can see the details you enter.** Only add what you are comfortable sharing.
 - **The Roomies page is public.** It shows names and Roll Nos of pairs, never answers or reasons.
-- Passcodes are stored hashed. Five wrong tries lock a Roll No for 15 minutes.
+- Passcodes are stored hashed. There is no lockout after wrong tries, and a generated passcode has only 1,000 possibilities for a given name, so someone determined could guess one. Do not enter anything you would mind a stranger editing or reading.
 - The website cannot read the database tables directly. It goes through a few server functions that check the passcode or class code.
 
 ## Built with
