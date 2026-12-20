@@ -60,18 +60,20 @@ You can sign in with your Roll No and passcode and edit your details as often as
 | Sleep | Bedtime, wake-up time, lights and screens, snoring, alarms |
 | Study | Where you study, noise, late calls and group work |
 | Cleanliness | Tidiness, cleaning routine |
-| Room | Temperature, music and videos, food, sharing belongings |
-| People | Friends visiting, overnight guests, social energy, friendship expectations, weekends |
-| Habits | Smoking and vaping, drinking |
+| Room | Temperature, music and videos, vegetarian or non-vegetarian, food brought into the room, sharing belongings |
+| People | Friends visiting, overnight guests, social energy, the kind of roommate who suits you, weekends |
+| Habits | Whether you smoke or vape, where you do it, drinking |
 | Living together | Handling disagreements, splitting expenses |
 | Preferences | Division (A, B or C) and hometown |
 
-The form also asks about your age, languages, background before the MBA, hobbies, free time, plans during and after the MBA, favourite sports leagues (as many as you follow, with a team for each) and a fun fact. These help start a conversation and **never change the score**.
+The form also asks about your age, languages, background before the MBA, work experience in years, the companies you have worked at (free text, so you can list several), hobbies, free time, plans during and after the MBA, favourite sports leagues (as many as you follow, with a team for each) and a fun fact. These help start a conversation and **never change the score**.
 
 ## How matching works
 
-- For each factor you say how much it matters: **Don't care** (not counted), **Nice to have** (weight 1), **Very important** (weight 3) or **Dealbreaker** (weight 5).
-- For some habits you also say the most you would accept in a roommate. For the others, closer answers score higher.
+- For each factor you say **how important it is in a roommate** (not how important the habit is in your own life): **Don't care** (not counted), **Nice to have** (weight 1), **Very important** (weight 3) or **Dealbreaker** (weight 5).
+- For some habits you also say the most you would accept in a roommate, and importance then measures how much you care that they stay within it. For example, a vegetarian can choose **Vegetarian only** and mark it **Dealbreaker**.
+- For the roommate who suits you, choosing the same option scores highest.
+- For the others, answers closer to yours score higher.
 - Fit is checked in both directions: how well they suit you, and how well you suit them. The score is 70% the average of the two and 30% the lower one, so a one-sided match does not look better than it is.
 - A clash on a dealbreaker flags the person and ranks them below everyone without one.
 
@@ -89,7 +91,8 @@ The score compares what people say about themselves. It helps you shortlist, but
 
 - Anyone who registers can see the details of everyone of the gender they chose. Gender and Roll No are not verified.
 - The Roomies page is public. It shows names and Roll Nos of pairs, never answers or reasons.
-- Passcodes are stored hashed, but a generated passcode has only 1,000 possibilities for a given name. The lockout slows guessing and does not make it impossible.
+- **The organiser can read every passcode** in the database, to help students who lose theirs. No page or public function returns it.
+- A generated passcode has only 1,000 possibilities for a given name. The lockout slows guessing and does not make it impossible.
 - Anyone who knows your Roll No can lock you out for 15 minutes by entering wrong passcodes.
 - Someone who bypasses the page and writes to the database directly can save a malformed entry that stops Best match loading for others. Delete that entry to recover.
 
@@ -98,7 +101,12 @@ The score compares what people say about themselves. It helps you shortlist, but
 All of these are done in the Supabase dashboard of the project.
 
 - **See the data:** open **Table Editor**. `profiles` holds the entries and `settings` holds the class code.
-- **Forgotten passcode or wrong registration:** delete that row in `profiles`, and the person can submit again. This also releases anyone paired with them or waiting on them.
+- **Forgotten passcode:** open **Table Editor > profiles** and read the `passcode` column for their Roll No. Check it is really them first. A blank means the entry predates this column; it fills in the next time they sign in, or you can set a new one in the SQL Editor:
+  ```sql
+  update public.profiles set passcode = 'abc123', pin_hash = extensions.crypt('abc123', extensions.gen_salt('bf')),
+    fails = 0, locked_until = null where roll = '000';
+  ```
+- **Wrong registration:** delete that row in `profiles`, and the person can submit again. This also releases anyone paired with them or waiting on them.
 - **End a lockout early:**
   ```sql
   update public.profiles set fails = 0, locked_until = null where roll = '000';

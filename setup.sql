@@ -10,6 +10,7 @@ create table public.profiles (
   roll         text primary key check (roll ~ '^[0-9]{3}$'),
   gender       text not null check (gender in ('M','F')),
   pin_hash     text not null,
+  passcode     text,                             -- readable copy for the admin; never returned by any function
   data         jsonb not null,
   wants        text,            -- roll number this person asked to room with
   leave_pair   boolean not null default false,   -- paired, and asked to undo it
@@ -33,7 +34,7 @@ begin
   if not found then return 'No entry for that roll number and passcode.'; end if;
   if r.locked_until > now() then return wait; end if;
   if r.pin_hash = crypt(p_pin, r.pin_hash) then
-    update profiles set fails = 0, locked_until = null where roll = r.roll;
+    update profiles set fails = 0, locked_until = null, passcode = p_pin where roll = r.roll;
     return null;
   end if;
   update profiles set
@@ -60,7 +61,7 @@ begin
   if coalesce(k, '') !~ '^[0-9]{3}$' or p_data is null or length(p_data::text) > 8000 then
     return jsonb_build_object('error', 'That entry is not valid.');
   end if;
-  if exists(select 1 from jsonb_each_text(p_data) e where e.key in ('n','age','town','lang','work') and length(e.value) > 1000)
+  if exists(select 1 from jsonb_each_text(p_data) e where e.key in ('n','age','town','lang','work','exp','co') and length(e.value) > 1000)
      or length(p_data->'x'->>'note') > 1000
      or exists(select 1 from jsonb_path_query(p_data, '$.x.teams.*') t where length(t #>> '{}') > 1000) then
     return jsonb_build_object('error', 'Keep each answer under 1,000 characters.');
@@ -81,8 +82,8 @@ begin
     g := p_data->>'g';
     if g is null or g not in ('M','F') then return jsonb_build_object('error', 'Choose your gender.'); end if;
     if length(coalesce(p_pin, '')) < 6 then return jsonb_build_object('error', 'Use a passcode of 6 or more characters.'); end if;
-    insert into profiles (roll, gender, pin_hash, data)
-    values (k, g, crypt(p_pin, gen_salt('bf')), p_data || jsonb_build_object('roll', k, 'g', g));
+    insert into profiles (roll, gender, pin_hash, passcode, data)
+    values (k, g, crypt(p_pin, gen_salt('bf')), p_pin, p_data || jsonb_build_object('roll', k, 'g', g));
   end if;
   -- ticking "I already have a roommate" drops open requests to and from you (a recorded pair stays)
   if coalesce(p_data->>'taken', '') = 'true'
