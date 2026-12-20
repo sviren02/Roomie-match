@@ -358,8 +358,16 @@ const signIn=()=>run(async()=>{
   ok="Your saved details are loaded. Edit and press Update.";
 });
 const act=(action,other)=>run(async()=>{
-  const r=await api("rm_match",{p_roll:session.roll,p_pin:session.pin,p_other:other,p_action:action});
+  const who={p_roll:session.roll,p_pin:session.pin};
+  let r;
+  if(action==="rejoin"){
+    // unticks "I already have a roommate" on the saved entry, leaving other edits alone
+    r=await api("rm_load",who);
+    if(!r.error){const d=clean(r.me);delete d.taken;r=await api("rm_submit",{...who,p_class:"",p_data:d})}
+    if(!r.error){delete P.taken;save()}
+  }else r=await api("rm_match",{...who,p_other:other,p_action:action});
   const err=await load(session.roll,session.pin);
+  if(tab==="board"){const b=await api("rm_board",{});if(Array.isArray(b))board=b}
   if(action==="pick"&&!r.error&&!err&&links.partner){tab="board";const b=await api("rm_board",{});if(Array.isArray(b))board=b;ok="You are now roomies."}
   return r.error||err;
 });
@@ -432,9 +440,9 @@ const tips=`<div class="card"><h3>Before you say yes</h3><p>Meet them, agree a f
 function resView(){
   if(!session)return `<div class="card"><h3>Submit your details first</h3><p>Your top 5 appears here once you have submitted, or signed in.</p></div>`;
   if(busy||!pool)return `<div class="card">${busy?"Loading the latest entries...":""}${status()}<p><button id="again">Try again</button></p></div>`;
-  if(links.partner)return status()+`<div class="card"><h3>\u{1F512} You and ${esc(links.partner.n)} are roomies</h3><p>Roll No ${esc(links.partner.roll)}. You are both out of the pool. The Roomies page shows your names together, never the reasons.</p><p>${btn("cancel",links.partner.roll,"Cancel this pairing")}</p></div>`+tips;
-  if(mine.taken)return status()+`<div class="card"><h3>\u{1F512} You are marked as having a roommate</h3><p>To rejoin the pool, untick the box under My details and press Update.</p></div>`;
-  if(!answered(mine))return `<div class="card"><h3>Answer the questions first</h3><p>Fill in your habits under My details and press Update. Then your top 5 appears here.</p></div>`;
+  if(links.partner)return status()+`<div class="card"><h3>\u{1F512} You and ${esc(links.partner.n)} are roomies</h3><p>Roll No ${esc(links.partner.roll)}. You are both out of the pool. The Roomies page shows your names together, never the reasons.</p><p>${btn("cancel",links.partner.roll,"Undo pairing and rejoin the pool")}</p></div>`+tips;
+  if(mine.taken)return status()+`<div class="card"><h3>\u{1F512} You are marked as having a roommate</h3><p>${btn("rejoin",session.roll,"Undo and rejoin the pool")}</p></div>`;
+  if(!answered(mine)&&!links.incoming.length)return `<div class="card"><h3>Answer the questions first</h3><p>Fill in your habits under My details and press Update. Then your top 5 appears here.</p></div>`;
   const all=rank(mine,pool), ranked=all.map((r,i)=>[r,i]), asked=links.incoming.length;
   // top 5, plus anyone further down who picked you or whom you picked
   const list=ranked.filter(([r,i])=>i<5||links.incoming.includes(r.c.roll)||links.wants===r.c.roll);
@@ -444,7 +452,11 @@ function resView(){
 }
 function boardView(){
   const who=x=>`${esc(x.n)} - ${esc(x.roll)}`;
-  const rows=(board||[]).map(x=>`<div class="row q"><span style="flex:1;min-width:0">${x.mate?`<b>${who(x)}</b> roomie with <b>${who(x.mate)}</b>`:`<b>${who(x)}</b> has a roomie`}</span><span role="img" aria-label="Locked">\u{1F512}</span></div>`).join("");
+  // your own row gets an undo button when you are signed in
+  const undo=x=>{const me=session?.roll;
+    if(!me||(x.roll!==me&&x.mate?.roll!==me))return "";
+    return x.mate?btn("cancel",x.roll===me?x.mate.roll:x.roll,"Undo pairing"):btn("rejoin",me,"Rejoin the pool")};
+  const rows=(board||[]).map(x=>`<div class="row q"><span style="flex:1;min-width:0">${x.mate?`<b>${who(x)}</b> roomie with <b>${who(x.mate)}</b>`:`<b>${who(x)}</b> has a roomie`}</span><span role="img" aria-label="Locked">\u{1F512}</span>${undo(x)}</div>`).join("");
   return `<h2>Roomies</h2><p class="mute">These people are out of the pool.</p>${status()}<div class="card">${busy?"Loading...":rows||"No roomies yet."}</div><p><button id="reload">Refresh</button></p>`;
 }
 function render(){
