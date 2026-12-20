@@ -1,2 +1,71 @@
 # Roomie-match
-Match for room mates based on your lifestyle and preferences.
+
+**Find a roommate you can actually live with for a year.**
+
+Roomie-match is a small web app for students choosing who to share a hostel room with. You describe how you live, it compares that with your batchmates, and it shows your top 5 matches with the reasons behind each one.
+
+**Live site:** https://sviren02.github.io/Roomie-match/
+
+## How to use it
+
+1. **My details:** fill in the form and choose a passcode of at least 6 characters. You need the class code for your first submission.
+2. **Best match:** see your top 5, what you match on and what to talk about first.
+3. **Pick:** agree with the person, then pick them. They accept or decline on their own Best match page.
+4. **Roomies:** once accepted, you both leave the pool and appear here as a pair.
+
+You can sign in with your Roll No and passcode and edit your details as often as you like. Either roommate can cancel a pairing, which puts both back in the pool.
+
+## What it looks at
+
+| Area | Factors |
+|---|---|
+| Sleep | Bedtime, wake-up time, lights and screens, snoring, alarms |
+| Study | Where you study, noise, late calls and group work |
+| Cleanliness | Tidiness, cleaning routine |
+| Room | Temperature, music and videos, food, sharing belongings |
+| People | Friends visiting, overnight guests, social energy, friendship expectations, weekends |
+| Habits | Smoking and vaping, drinking |
+| Living together | Handling disagreements, splitting expenses |
+| Preferences | Division (A, B or C) and hometown |
+
+There is also an optional section on hobbies, free time, sports and MBA plans. It helps start a conversation and **never changes the score**.
+
+## How matching works
+
+- You are only matched with people of the same gender.
+- For each factor you say how much it matters: **Don't care** (not counted), **Nice to have** (weight 1), **Very important** (weight 3) or **Dealbreaker** (weight 5).
+- For some habits you also say the most you would accept in a roommate. For the others, closer answers score higher.
+- Fit is checked in both directions: how well they suit you, and how well you suit them. The score is 70% the average of the two and 30% the lower one, so a one-sided match does not look better than it is.
+- A clash on a dealbreaker flags the person and ranks them below everyone without one.
+
+| Score | Meaning |
+|---|---|
+| 85 and above | Strong match |
+| 70 to 84 | Workable with ground rules |
+| Below 70 | Risky for a full year |
+
+The score compares what people say about themselves. It helps you shortlist, but it does not replace a conversation.
+
+## Privacy
+
+- **Classmates of your gender who register can see the details you enter.** Only add what you are comfortable sharing.
+- **The Roomies page is public.** It shows names and Roll Nos of pairs, never answers or reasons.
+- Passcodes are stored hashed. Five wrong tries lock a Roll No for 15 minutes.
+- The website cannot read the database tables directly. It goes through a few server functions that check the passcode or class code.
+
+## Built with
+
+- A single `index.html` file: plain HTML, CSS and JavaScript, with no build step
+- [Supabase](https://supabase.com) (Postgres) for the shared database
+- GitHub Pages for hosting
+
+The Supabase URL and publishable key in `index.html` are meant to be public. The secret and `service_role` keys must never be added to this repository.
+
+If the two Supabase values in `index.html` are left empty, the app runs in **demo mode**: entries stay in the browser and made-up classmates are shown.
+
+## For the organiser
+
+- **Share the class code privately.** Do not write it in this repository.
+- **Forgotten passcode or wrong registration:** delete that row in the Supabase `profiles` table, and the person can submit again.
+- **Roll numbers** are 3 digits and must be unique across all divisions.
+- **Inactivity:** a free Supabase project can pause after about a week without use. Restore it from the Supabase dashboard.
