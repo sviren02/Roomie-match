@@ -87,7 +87,7 @@ button.info:active{transform:none}
 </style>
 </head>
 <body>
-<header><span>Roommate Match</span><button class="primary" id="start">Find my match</button></header>
+<header><span>Roommate Match</span></header>
 <main>
 <div class="hero">
 <div class="stack" aria-hidden="true"><span class="av c0">😴</span><span class="av c1">📚</span><span class="av c2">🧹</span><span class="av c3">🎧</span><span class="av c4">🍜</span></div>
@@ -618,7 +618,6 @@ function go(t){
   else if(t==="res"&&session)run(()=>load(session.roll,session.pin));else render();
 }
 for(const t of ["me","res","board"])$("t-"+t).onclick=()=>go(t);
-$("start").onclick=()=>{go("me");$("tabs").scrollIntoView()};
 $("view").addEventListener("input",e=>{
   const el=e.target,p=P;
   if(el.id==="d-roll"||el.id==="c-sroll"||el.id==="f-mate-roll"){const v=el.value.replace(/\D/g,"").slice(0,3);if(v!==el.value)el.value=v}
