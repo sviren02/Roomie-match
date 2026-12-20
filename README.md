@@ -8,7 +8,7 @@ Roomie-match is a small web app for students choosing who to share a hostel room
 
 ## How to use it
 
-1. **My details:** fill in the form and choose a passcode of at least 6 characters. You need the class code for your first submission.
+1. **My details:** fill in the form and submit. You need the class code for your first submission. Your passcode is then shown to you: the first 3 letters of your name and 3 random digits, for example `pri482`. Note it down.
 2. **Best match:** see your top 5, what you match on and what to talk about first.
 3. **Pick:** agree with the person, then pick them. They accept or decline on their own Best match page.
 4. **Roomies:** once accepted, you both leave the pool and appear here as a pair.
