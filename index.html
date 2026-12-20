@@ -205,7 +205,7 @@ const rank=(me,cs)=>cs.filter(c=>c.g===me.g).map(c=>match(me,c))
   .sort((a,b)=>(a.breakers.length>0)-(b.breakers.length>0)||(b.score??-1)-(a.score??-1));
 
 // Paste your Supabase project URL and publishable key here. Left empty, the page runs as a demo on this device only.
-const SUPABASE_URL="", SUPABASE_KEY="";
+const SUPABASE_URL="https://pvciutjosglqnchnbklg.supabase.co", SUPABASE_KEY="sb_publishable_wHSaSPL_YV32akZMhKE9ew_jZnhsgpe";
 const LIVE=!!(SUPABASE_URL&&SUPABASE_KEY);
 const read=(s,k,d)=>{try{return JSON.parse(window[s].getItem(k))??d}catch(e){return d}};
 const write=(s,k,v)=>{try{window[s].setItem(k,JSON.stringify(v))}catch(e){}};
