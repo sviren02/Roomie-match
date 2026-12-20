@@ -53,6 +53,7 @@ create function public.rm_submit(p_roll text, p_pin text, p_class text, p_data j
 language plpgsql security definer set search_path = public, extensions as $$
 declare k text := upper(trim(p_roll)); g text; err text;
 begin
+  perform pg_advisory_xact_lock(727272);   -- same lock as rm_match
   if coalesce(k, '') !~ '^[0-9]{3}$' or p_data is null or length(p_data::text) > 8000 then
     return jsonb_build_object('error', 'That entry is not valid.');
   end if;
@@ -73,6 +74,11 @@ begin
     if length(coalesce(p_pin, '')) < 6 then return jsonb_build_object('error', 'Use a passcode of 6 or more characters.'); end if;
     insert into profiles (roll, gender, pin_hash, data)
     values (k, g, crypt(p_pin, gen_salt('bf')), p_data || jsonb_build_object('roll', k, 'g', g));
+  end if;
+  -- ticking "I already have a roommate" drops open requests to and from you (a recorded pair stays)
+  if coalesce(p_data->>'taken', '') = 'true'
+     and not exists(select 1 from profiles a join profiles b on b.roll = a.wants and b.wants = a.roll where a.roll = k) then
+    update profiles set wants = null where roll = k or wants = k;
   end if;
   return jsonb_build_object('ok', true);
 end $$;
