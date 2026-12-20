@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roommate Match</title>
+<meta name="claude:search" content="A roommate compatibility matcher for hostel students. You answer questions on sleep, study, cleanliness, guests and habits, submit one form you can edit later, and get your top 5 matches with short reasons.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<style>
+/* layout: sticky bar, centred hero with avatar stack, tabs, soft panels; results read like a chat. One light theme by choice. */
+:root{color-scheme:light;--bg:#fff;--soft:#f4f4f0;--card:#fff;--ink:#0a0a0a;--mute:#6f6f6f;--line:#e5e5e5;--accent:#5099f9;--edge:#2f78dc;--on:#fff;--good:#15734a;--warn:#8a5700;--bad:#b3362c;--bubble:#d9fdd3;--body:Geist,system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body)}
+header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 20px;background:var(--bg);border-bottom:1px solid var(--line);font-weight:600}
+main{max-width:720px;margin:0 auto;padding:0 16px 72px}
+.hero{text-align:center;padding:40px 0 8px}
+.stack{display:flex;justify-content:center;margin-bottom:24px}
+.av{display:inline-grid;place-items:center;flex:none;width:64px;height:64px;border-radius:50%;border:3px solid rgb(0 0 0/.12);font-size:28px;box-shadow:0 4px 14px rgb(0 0 0/.07)}
+.stack .av{margin:0 -7px}
+.c0{background:#7fe0b4}.c1{background:#c4b5fd}.c2{background:#ff92e6}.c3{background:#ffcb05}.c4{background:#ffb48a}.c5{background:#a9d0ff}
+h1{font-size:clamp(2rem,7vw,3rem);line-height:1.2;letter-spacing:-.025em;font-weight:500;margin:0;text-wrap:balance}
+h2{font-size:1.7rem;letter-spacing:-.02em;font-weight:500;text-align:center;margin:44px 0 12px;text-wrap:balance}
+h3{font-size:1.05rem;font-weight:600;margin:0}
+p{margin:6px 0}.mute{color:var(--mute);font-size:.9rem}
+.hero p{color:var(--mute);font-size:1.15rem;max-width:34rem;margin:18px auto 0}
+nav{display:flex;gap:10px;justify-content:center;margin:28px 0;flex-wrap:wrap}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--card);border:1.6px solid var(--line);border-radius:10px;padding:9px 14px;max-width:100%}
+button{cursor:pointer;font-weight:500;box-shadow:0 3px 0 var(--line)}
+button:active{transform:translateY(3px);box-shadow:none}
+button.primary,nav button[aria-pressed="true"]{background:var(--accent);border-color:var(--edge);color:var(--on);box-shadow:0 4px 0 var(--edge)}
+nav button,header button{border-radius:99px}
+header button{font-size:.9rem;padding:7px 18px}
+:focus-visible{outline:3px solid var(--edge);outline-offset:2px}
+.card{background:var(--soft);border-radius:22px;padding:20px;margin:14px 0}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.q{border-top:1px solid var(--line);padding:16px 0}.q:first-of-type{border-top:0;padding-top:0}.q:last-child{padding-bottom:0}
+.fields{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.fields label{display:flex;flex-direction:column;font-size:.8rem;color:var(--mute);flex:1 1 180px;min-width:0}
+.fields select,.fields input{color:var(--ink);font-size:.95rem}
+textarea{width:100%;min-height:72px;word-break:break-all;margin:8px 0}
+.score{font-size:2.6rem;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1}
+.pill{display:inline-block;background:var(--card);border:1.6px solid currentColor;border-radius:99px;padding:1px 10px;font-size:.8rem;font-weight:600}
+.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.bar{height:10px;background:var(--card);border-radius:9px;overflow:hidden;margin:12px 0}
+.bar i{display:block;height:100%;background:var(--accent)}
+ul{margin:6px 0;padding-left:20px}li{margin:6px 0}
+ul.chat{list-style:none;padding:0;display:flex;flex-direction:column;gap:8px}
+.chat li{margin:0;max-width:88%;padding:9px 14px;box-shadow:0 1px 1px rgb(11 20 26/.13)}
+.chat.yes li{align-self:flex-end;background:var(--bubble);border-radius:18px 18px 8px}
+.chat.no li{align-self:flex-start;background:var(--card);border-radius:18px 18px 18px 8px}
+.chat li .mute{display:block;margin-top:2px}
+summary{cursor:pointer;font-weight:600;margin:4px 0 10px}
+details h3{margin-top:12px}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:16px 0;min-width:0}fieldset.q:first-of-type{padding-top:0}
+legend{float:left;width:100%;font-weight:600;padding:0}
+.chips{clear:both;display:flex;gap:8px;flex-wrap:wrap;padding-top:8px}
+.chips label{display:flex;gap:8px;align-items:center;background:var(--card);border:1.6px solid var(--line);border-radius:99px;padding:5px 14px;font-size:.9rem;cursor:pointer}
+.chips label:has(:checked){border-color:var(--edge);background:#e8f1ff}
+.chips input{margin:0;accent-color:var(--accent)}
+[hidden]{display:none!important}
+.fields .f{position:relative;display:flex;flex-direction:column;font-size:.8rem;color:var(--mute);flex:1 1 180px;min-width:0}
+.fields .fh{display:flex;gap:6px;align-items:center}
+.fields .fh label{flex:none;display:block}
+.fields .f select{color:var(--ink);font-size:.95rem}
+button.info{width:18px;height:18px;padding:0;flex:none;border-radius:50%;box-shadow:none;border-color:var(--edge);color:var(--edge);font:700 12px/1 Georgia,serif;cursor:help}
+button.info:active{transform:none}
+.tip{display:none;position:absolute;left:0;right:0;bottom:100%;z-index:3;min-width:min(260px,100%);padding:10px 12px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:.8rem;line-height:1.45}
+.tip::after{content:"";position:absolute;top:100%;left:0;right:0;height:22px}
+.info:hover~.tip,.info:focus~.tip,.tip:hover{display:block}
+</style>
+</head>
+<body>
+<header><span>Roommate Match</span><button class="primary" id="start">Find my match</button></header>
+<main>
+<div class="hero">
+<div class="stack" aria-hidden="true"><span class="av c0">😴</span><span class="av c1">📚</span><span class="av c2">🧹</span><span class="av c3">🎧</span><span class="av c4">🍜</span></div>
+<h1>A whole year in one room. Pick the right person.</h1>
+<p>Fill in one form, update it whenever you like, and see your top 5 matches.</p>
+</div>
+<nav id="tabs">
+  <button id="t-me">1. My details</button>
+  <button id="t-res">2. Best match</button>
+  <button id="t-board">3. Roomies</button>
+</nav>
+<div id="view"></div>
+</main>
+<script>
+// [id, group, label, question, options, type(s=similar, t=tolerance), default weight 0-3, agreement to make]
+const Q=[
+["bed","Sleep","Bedtime","When do you usually sleep?",["Before 11 pm","11 pm to 12","12 to 1 am","1 to 2 am","After 2 am"],"s",2,"Agree a lights-off time, after which only a desk lamp and headphones."],
+["wake","Sleep","Wake-up time","When do you usually wake up?",["Before 6 am","6 to 7","7 to 8","8 to 9","After 9 am"],"s",1,"Keep clothes and bag ready at night so the early riser stays quiet."],
+["light","Sleep","Lights and screens at night","Do you keep lights on while others sleep?",["Never","Desk lamp sometimes","Often, main light"],"t",2,"Buy a focused desk lamp and an eye mask."],
+["snore","Sleep","Snoring","Do you snore?",["No","Sometimes","Often and loudly"],"t",2,"Try earplugs for a week before committing."],
+["alarm","Sleep","Alarms","How do your alarms go?",["Up on the first one","Snooze once or twice","Many snoozes"],"t",1,"One alarm, on vibrate if possible."],
+["place","Study and MBA life","Where you study","Where do you mostly study?",["Library or outside","A mix","In the room"],"s",1,"Decide who gets the desk or room on exam nights."],
+["quiet","Study and MBA life","Noise while studying","What do you need to focus?",["Silence","Low background noise","Noise is fine"],"s",2,"Set quiet hours before quizzes, exams and interviews."],
+["calls","Study and MBA life","Calls and group work","Late calls, mock interviews or group work in the room?",["Rarely","A few times a week","Almost daily"],"t",2,"Take long calls outside after midnight; warn each other before interviews."],
+["tidy","Cleanliness","Tidiness","How tidy is your side of the room?",["Spotless","Mostly tidy","Lived in","Messy"],"s",3,"Each side is your own; shared floor and table stay clear."],
+["clean","Cleanliness","Cleaning routine","How often do you clean the room and bathroom?",["Every few days","Weekly","Every two weeks","Rarely"],"s",2,"Write a weekly rota and stick it on the door."],
+["temp","Room","Temperature","What room temperature do you like?",["Cold, AC on","Moderate","Warm, fan only"],"s",2,"Fix one AC setting and how you split the electricity bill."],
+["music","Room","Music and videos","How do you play music and videos?",["Always headphones","Speaker sometimes","Speaker often"],"t",2,"Speaker only when the other person is out or says yes."],
+["food","Room","Food in the room","What food do you bring into the room?",["Little or nothing","Vegetarian snacks and meals","Anything, including non-veg or strong smells"],"t",1,"Clear leftovers the same day."],
+["share","Room","Sharing things","How do you feel about sharing belongings?",["Prefer not to","Ask me first","Help yourself"],"s",1,"Say which items are off limits."],
+["guests","People","Friends in the room","How often will friends come over?",["Rarely","Weekly","Almost daily"],"t",2,"Text before bringing people; no groups after quiet hours."],
+["over","People","Overnight guests","How often will someone stay over (where hostel rules allow)?",["Never","Occasionally","Often"],"t",2,"Ask the day before; either person can say no."],
+["social","People","Social energy","In the room, you are usually...",["Quiet, recharging","A mix","Chatty and social"],"s",1,"A headphones-on signal means do not disturb."],
+["bond","People","What you want from a roommate","What relationship are you hoping for?",["Polite and independent","Friendly","Close friends"],"s",1,"Say this openly so nobody feels ignored or crowded."],
+["weekend","People","Weekends","Where are you on most weekends?",["Away or home","Mixed","In the room"],"s",0,"Share weekend plans early."],
+["smoke","Habits","Smoking and vaping","Do you smoke or vape?",["Never","Sometimes, outside","Regularly, including in room"],"t",3,"No smoking or vaping inside the room."],
+["drink","Habits","Drinking","Do you drink?",["Never","Socially, outside","Often, including in room"],"t",2,"Agree what is acceptable in the room and on campus rules."],
+["conflict","Living together","Handling disagreements","When something bothers you, you...",["Say it right away","Raise it after cooling off","Tend to stay silent"],"s",2,"Hold a 15-minute check-in once a month."],
+["money","Living together","Shared expenses","How do you like to split shared costs?",["Exact to the rupee","Roughly even","Relaxed, take turns"],"s",1,"Track shared spends in one app and settle monthly."]
+];
+// Trivia is for conversation only and never changes the score. [key, label, options]; multi-pick then single-pick.
+const MANY=[
+["hob","Hobbies",["Gym or fitness","Playing sports","Reading","Music","Gaming","Cooking","Photography","Art and design","Dance or theatre","Trekking and travel","Writing","Board games and quizzes"]],
+["free","How you spend free time",["Sleeping and resting","Movies and series","Going out with friends","Calls with family or partner","Exploring the city and food","Playing or watching sport","Side projects","Time alone"]],
+["during","Plans during the MBA",["Consulting prep","Finance prep","Product or tech roles","Marketing","Start a venture","Case competitions","Lead a club or committee","Sports and cultural fests","Exchange term","Build a network"]]];
+const ONE=[
+["post","Main plan after the MBA",["Consulting","Investment banking or finance","Product or tech","Marketing or sales","General management","My own venture","Family business","Social or public sector","Still exploring"]],
+["league","Favourite sports league",["IPL","International cricket","Premier League","La Liga","Champions League","NBA","Formula 1","ISL","Pro Kabaddi","Another league","I don't follow sport"]]];
+const TEAMS=[["Chennai Super Kings","Mumbai Indians","Royal Challengers Bengaluru","Kolkata Knight Riders","Sunrisers Hyderabad","Delhi Capitals","Punjab Kings","Rajasthan Royals","Gujarat Titans","Lucknow Super Giants"],
+["India","Australia","England","South Africa","New Zealand","Pakistan","Sri Lanka"],
+["Arsenal","Aston Villa","Chelsea","Liverpool","Manchester City","Manchester United","Newcastle United","Tottenham Hotspur"],
+["Barcelona","Real Madrid","Atletico Madrid","Athletic Club","Sevilla"],
+["Real Madrid","Barcelona","Bayern Munich","Liverpool","Manchester City","Paris Saint-Germain","Arsenal","Inter Milan"],
+["Boston Celtics","Chicago Bulls","Golden State Warriors","Los Angeles Lakers","Miami Heat","Milwaukee Bucks","New York Knicks"],
+["Ferrari","McLaren","Mercedes","Red Bull","Aston Martin","Williams","Alpine"],
+["Mohun Bagan","East Bengal","Kerala Blasters","Bengaluru FC","FC Goa","Mumbai City"],
+["Patna Pirates","Jaipur Pink Panthers","U Mumba","Puneri Paltan","Dabang Delhi","Bengaluru Bulls"],[],[]];
+const NOSPORT=10;
+// Typed details: [key, label, placeholder, max length]. Only Division affects the score.
+const INFO=[["div","Division","",1],["roll","Roll No","e.g. 027",3],["age","Age","e.g. 25",3],["town","Hometown","e.g. Pune",40],["lang","Languages","e.g. English, Hindi",60],["work","Background before MBA","e.g. 2 years in IT",60]];
+const DP=["Same division as me","A different division","No preference"];
+const DIV=["div","Details","Division","",DP,"d",1,"Decide how you will share the desk and quiet hours around your class timetables."];
+const TOWNS=["Mumbai","Delhi NCR","Bengaluru","Hyderabad","Chennai","Kolkata","Pune","Ahmedabad","Surat","Jaipur","Other"];
+const TP=[[0,"Same hometown as me"],[2,"No preference"]];
+const TOWN=["town","Details","Hometown","",TOWNS,"h",1,"Compare when each of you goes home, so neither is caught out."];
+const ALL=[DIV,TOWN,...Q];
+const norm=s=>s.toLowerCase().replace(/^\s*(division|div\b\.?)/,"").replace(/[^a-z0-9]/g,"");
+const wt=(q,p)=>(q===DIV&&p.dp===2)||(q===TOWN&&p.tp!==0)?0:WV[p.w[q[0]]];
+const WHY=`<b>Don't care:</b> not counted in the score.<br><b>Nice to have:</b> counts a little.<br><b>Very important:</b> counts 3 times as much as Nice to have.<br><b>Dealbreaker:</b> counts 5 times as much, and a clash flags the person and ranks them below everyone without one.<br>A clash means the other person goes past the most you accept or, where there is no such question, your answers are two or more steps apart. For Division and Hometown, it means your preference is not met.`;
+const WL=["Don't care","Nice to have","Very important","Dealbreaker"], WV=[0,1,3,5], KEY="roommate-match-v1";
+const blank=()=>({n:"",g:"",div:"",roll:"",age:"",town:"",lang:"",work:"",dp:0,tp:2,a:{},t:{},x:{hob:[],free:[],during:[],team:"",note:""},w:Object.fromEntries(ALL.map(q=>[q[0],q[6]]))});
+
+// Keeps only known keys and in-range numbers, so a pasted code cannot inject anything.
+function clean(o){
+  const p=blank(); if(!o||typeof o!=="object") return p;
+  p.n=String(o.n||"").slice(0,40); p.g=["M","F"].includes(o.g)?o.g:"";
+  for(const [k,,,max] of INFO)p[k]=String(o[k]||"").slice(0,max);
+  if(!["A","B","C"].includes(p.div))p.div="";
+  if(!/^\d{3}$/.test(p.roll))p.roll="";
+  if([0,1,2].includes(o.dp))p.dp=o.dp;
+  if(o.tp===0)p.tp=0;
+  if([0,1,2,3].includes(o.w?.town))p.w.town=o.w.town;
+  if(o.taken===true)p.taken=true;
+  if([0,1,2,3].includes(o.w?.div))p.w.div=o.w.div;
+  for(const q of Q){const id=q[0],len=q[4].length,ok=(v,m)=>Number.isInteger(v)&&v>=0&&v<m;
+    if(ok(o.a?.[id],len))p.a[id]=o.a[id];
+    if(ok(o.t?.[id],len))p.t[id]=o.t[id];
+    if(ok(o.w?.[id],4))p.w[id]=o.w[id];}
+  for(const [k,,l] of MANY)if(Array.isArray(o.x?.[k]))p.x[k]=[...new Set(o.x[k])].filter(v=>Number.isInteger(v)&&v>=0&&v<l.length);
+  for(const [k,,l] of ONE){const v=o.x?.[k];if(Number.isInteger(v)&&v>=0&&v<l.length)p.x[k]=v}
+  p.x.team=String(o.x?.team||"").slice(0,40); p.x.note=String(o.x?.note||"").slice(0,200);
+  return p;
+}
+// How well b suits a on one question: {s:0..1, broken:bool} or null if unanswered.
+function fit(q,a,b){
+  const id=q[0];
+  if(q===DIV){
+    const x=norm(a.div), y=norm(b.div); if(a.dp===2||!x||!y)return null;
+    const ok=(x===y)===(a.dp===0); return {s:ok?1:0,broken:!ok};
+  }
+  if(q===TOWN){
+    const x=a.town.trim().toLowerCase(), y=b.town.trim().toLowerCase();
+    if(a.tp!==0||!x||!y||x==="other")return null;
+    return {s:x===y?1:0,broken:x!==y};
+  }
+  if(q[5]==="s"){
+    if(a.a[id]==null||b.a[id]==null)return null;
+    const d=Math.abs(a.a[id]-b.a[id]); return {s:1-d/(q[4].length-1),broken:d>=2};
+  }
+  if(a.t[id]==null||b.a[id]==null)return null;
+  const over=b.a[id]-a.t[id]; return {s:over<=0?1:Math.max(0,1-over*0.6),broken:over>0};
+}
+function match(me,c){
+  const side=[[0,0],[0,0]], items=[], breakers=[]; let have=0,need=0;
+  for(const q of ALL){
+    const id=q[0], r=[fit(q,me,c),fit(q,c,me)], w=[wt(q,me),wt(q,c)];
+    r.forEach((x,i)=>{if(x){side[i][0]+=x.s*w[i];side[i][1]+=w[i];
+      if(x.broken&&(i?c:me).w[id]===3)breakers.push({q,by:i});}});
+    need+=w[0]; if(r[0])have+=w[0];
+    const got=r.filter(Boolean); if(!got.length)continue;
+    items.push({q,s:Math.min(...got.map(x=>x.s)),w:Math.max(...w)});
+  }
+  const d=side.map(x=>x[1]?x[0]/x[1]:null), v=d.filter(x=>x!=null);
+  const score=v.length?Math.round(100*(0.7*v.reduce((a,b)=>a+b)/v.length+0.3*Math.min(...v))):null;
+  return {c,score,mine:d[0],theirs:d[1],breakers,cover:need?Math.round(100*have/need):0,
+    good:items.filter(i=>i.s>=0.85&&i.w>0).sort((a,b)=>b.w-a.w||b.s-a.s),
+    bad:items.filter(i=>i.s<0.75&&i.w>0).sort((a,b)=>b.w*(1-b.s)-a.w*(1-a.s)),
+    unknown:ALL.filter(q=>wt(q,me)>=3&&!fit(q,me,c))};
+}
+const rank=(me,cs)=>cs.filter(c=>c.g===me.g).map(c=>match(me,c))
+  .sort((a,b)=>(a.breakers.length>0)-(b.breakers.length>0)||(b.score??-1)-(a.score??-1));
+
+// Paste your Supabase project URL and publishable key here. Left empty, the page runs as a demo on this device only.
+const SUPABASE_URL="", SUPABASE_KEY="";
+const LIVE=!!(SUPABASE_URL&&SUPABASE_KEY);
+const read=(s,k,d)=>{try{return JSON.parse(window[s].getItem(k))??d}catch(e){return d}};
+const write=(s,k,v)=>{try{window[s].setItem(k,JSON.stringify(v))}catch(e){}};
+let session=read("sessionStorage","rm-session",null);
+let P=clean(read("localStorage","rm-draft",null)||read("localStorage",KEY,{}).me);
+let seen="", turn=0, links={wants:null,partner:null,incoming:[]}, board=null, armed="", pool=null, mine=null, tab="me", note="", ok="", busy=false;
+const cred={pin:session?.pin||"",cls:"",sroll:"",spin:""};
+const save=()=>write("localStorage","rm-draft",P);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const person=()=>P;
+const opts=(list,val,ph)=>`<option value="">${ph}</option>`+list.map((o,i)=>`<option value="${i}"${val===i?" selected":""}>${o}</option>`).join("");
+
+const teamList=l=>(TEAMS[l]||[]).map(t=>`<option value="${t}">`).join("");
+function trivia(p){
+  const x=p.x, pick=([k,label,l])=>`<label>${label}<select id="x-${k}" data-one="${k}">${opts(l,x[k],"Choose")}</select></label>`;
+  return `<h2>About you, just for fun</h2><p class="mute">Optional. This never changes the score. It shows common ground and gives you things to talk about.</p><div class="card">`+
+  MANY.map(([k,label,l])=>`<fieldset class="q"><legend>${label}</legend><div class="chips">${l.map((o,i)=>`<label><input type="checkbox" id="x-${k}-${i}" data-many="${k}" value="${i}"${x[k].includes(i)?" checked":""}>${o}</label>`).join("")}</div></fieldset>`).join("")+
+  `<div class="q"><div class="fields">${ONE.map(pick).join("")}
+  <label id="team-box"${x.league===NOSPORT?" hidden":""}>Favourite team<input id="x-team" data-text="team" list="teams" maxlength="40" value="${esc(x.team)}" placeholder="Pick or type a team"><datalist id="teams">${teamList(x.league)}</datalist></label></div>
+  <div class="fields"><label>Anything else about you<input id="x-note" data-text="note" maxlength="200" value="${esc(x.note)}" placeholder="A fun fact"></label></div></div></div>`;
+}
+const weight=(p,id)=>`<div class="f"><span class="fh"><label for="w-${id}">How much it matters</label><button type="button" class="info" aria-label="What the levels mean" aria-describedby="tip-${id}">i</button><span class="tip" role="tooltip" id="tip-${id}">${WHY}</span></span><select id="w-${id}" data-k="w" data-q="${id}">${WL.map((x,i)=>`<option value="${i}"${p.w[id]===i?" selected":""}>${x}</option>`).join("")}</select></div>`;
+const townPick=p=>!p.town?"":TOWNS.includes(p.town)?p.town:"Other";
+function form(){
+  const p=P; let g="", h="";
+  h+=`<h2>Your details</h2><div class="card"><div class="fields">
+  <label>Name<input id="f-name" value="${esc(p.n)}" maxlength="40" autocomplete="off"></label>
+  <label>Gender (rooms are same-gender)<select id="f-g"${session?" disabled":""}><option value="">Choose</option><option value="M"${p.g==="M"?" selected":""}>Male</option><option value="F"${p.g==="F"?" selected":""}>Female</option></select></label></div>
+  <div class="fields">${INFO.map(([k,label,ph,max])=>k==="town"?`<label>${label}<select id="f-town"><option value="">Choose</option>${TOWNS.map(v=>`<option${townPick(p)===v?" selected":""}>${v}</option>`).join("")}</select></label><label id="town-box"${townPick(p)==="Other"?"":" hidden"}>Which town or city?<input id="f-town-other" value="${p.town==="Other"?"":esc(p.town)}" maxlength="40" autocomplete="off"></label>`:k==="div"?`<label>${label}<select id="d-div" data-info="div"><option value="">Choose</option>${["A","B","C"].map(v=>`<option${p.div===v?" selected":""}>${v}</option>`).join("")}</select></label>`:`<label>${label}<input id="d-${k}" data-info="${k}"${k==="roll"&&session?" disabled":""} value="${esc(p[k])}" placeholder="${ph}" maxlength="${max}"${k==="age"||k==="roll"?' inputmode="numeric"':""} autocomplete="off"></label>`).join("")}</div>
+  <div class="fields"><label>Division I want in a roommate<select id="f-dp">${DP.map((x,i)=>`<option value="${i}"${p.dp===i?" selected":""}>${x}</option>`).join("")}</select></label>${weight(p,"div")}</div>
+  <div class="fields"><label>Hometown I want in a roommate<select id="f-tp">${TP.map(([v,x])=>`<option value="${v}"${p.tp===v?" selected":""}>${x}</option>`).join("")}</select></label>${weight(p,"town")}</div>
+  <p class="mute">Answer how you really live, not how you would like to. "Dealbreaker" means you would rather not share if this clashes.</p></div>`;
+  for(const q of Q){
+    const [id,group,label,text,o,type]=q;
+    if(group!==g){h+=(g?"</div>":"")+`<h2>${group}</h2><div class="card">`;g=group}
+    h+=`<div class="q"><h3>${label}</h3><p class="mute">${text}</p><div class="fields">
+    <label>My habit<select id="a-${id}" data-k="a" data-q="${id}">${opts(o,p.a[id],"Choose")}</select></label>`+
+    (type==="t"?`<label>Most I accept in a roommate<select id="t-${id}" data-k="t" data-q="${id}">${opts(o,p.t[id],"Choose")}</select></label>`:"")+
+    weight(p,id)+`</div></div>`;
+  }
+  return h+"</div>"+trivia(p);
+}
+const answered=p=>Q.filter(q=>p.a[q[0]]!=null&&(q[5]==="s"||p.t[q[0]]!=null)).length;
+
+const who=c=>[c.div&&"Division "+c.div,c.roll&&"Roll No "+c.roll,c.age&&"Age "+c.age,c.town!=="Other"&&c.town,c.lang,c.work].filter(Boolean).map(esc).join(" · ");
+const pct=x=>x==null?"no data":Math.round(x*100)+"%";
+
+// ---- database ----
+async function api(fn,args){
+  if(!LIVE)return demo(fn,args);
+  const headers={apikey:SUPABASE_KEY,"Content-Type":"application/json"};
+  if(SUPABASE_KEY.startsWith("eyJ"))headers.Authorization="Bearer "+SUPABASE_KEY;
+  try{const r=await fetch(`${SUPABASE_URL.replace(/\/+$/,"")}/rest/v1/rpc/${fn}`,{method:"POST",headers,body:JSON.stringify(args)});
+    return r.ok?await r.json():{error:`The database refused the request (${r.status}). Check the setup.`}}
+  catch(e){return {error:"Could not reach the database. Check your connection and try again."}}
+}
+// Demo mode: the same calls against this browser, plus made-up classmates who accept at once.
+function demo(fn,a){
+  const db=read("localStorage","rm-demo",{}), all=[...samples("M"),...samples("F")];
+  const sample=r=>all.find(s=>s.roll===r);
+  const partnerOf=v=>!v?.wants?null:sample(v.wants)||(db["r:"+v.wants]?.wants===v.data.roll?db["r:"+v.wants].data:null);
+  const locked=v=>!!(v.data.taken||partnerOf(v));
+  if(fn==="rm_board"){
+    const who=d=>({n:d.n,roll:d.roll}), pairs=[], seen=new Set();
+    const add=(d,m)=>{if(seen.has(d.roll))return;seen.add(d.roll);if(m)seen.add(m.roll);pairs.push({...who(d),mate:m?who(m):null})};
+    for(const v of Object.values(db)){const m=partnerOf(v);if(m)add(v.data,m)}
+    for(const v of Object.values(db))if(v.data.taken)add(v.data);
+    for(const g of ["M","F"]){const s=samples(g);add(s[6],s[7])}
+    return pairs.sort((x,y)=>x.roll.localeCompare(y.roll));
+  }
+  const k="r:"+a.p_roll.trim(), row=db[k], keep=()=>{write("localStorage","rm-demo",db);return {ok:true}};
+  if(fn==="rm_submit"){
+    if(row&&row.pin!==a.p_pin)return {error:"This roll number is already registered. Sign in with its passcode to edit it."};
+    db[k]={pin:a.p_pin,wants:row?.wants||null,data:{...a.p_data,roll:k.slice(2),g:row?row.data.g:a.p_data.g}};return keep();
+  }
+  if(!row||row.pin!==a.p_pin)return {error:"No entry for that roll number and passcode."};
+  const me=k.slice(2), them=db["r:"+a.p_other];
+  if(fn==="rm_match"){
+    if(a.p_action==="cancel"){const o=db["r:"+row.wants];if(o?.wants===me)o.wants=null;row.wants=null}
+    else if(a.p_action==="decline"){if(them?.wants===me&&!locked(row))them.wants=null}
+    else{
+      const t=them?.data||sample(a.p_other);
+      if(!t||t.roll===me||t.g!==row.data.g)return {error:"That person is not available."};
+      if(locked(row)||(them?locked(them):t.taken))return {error:"One of you already has a roomie."};
+      row.wants=t.roll;
+    }
+    return keep();
+  }
+  const others=Object.entries(db).filter(([x,v])=>x!==k&&v.data.g===row.data.g&&!locked(v)).map(([,v])=>v.data);
+  const p=partnerOf(row);
+  return {me:row.data,wants:row.wants,partner:p&&{n:p.n,roll:p.roll},
+    incoming:Object.values(db).filter(v=>v.wants===me&&!locked(v)).map(v=>v.data.roll),
+    pool:[...others,...samples(row.data.g).filter(s=>!s.taken&&s.roll!==row.wants)]};
+}
+function samples(g){
+  const names=g==="F"?["Asha","Meera","Nisha","Priya","Riya","Sana","Tara","Isha"]:["Arjun","Dev","Kabir","Manav","Rohan","Vikram","Yash","Neel"];
+  return names.map((n,k)=>{const s=blank();s.n="Example: "+n;s.g=g;s.roll=String((g==="F"?951:901)+k);s.div="ABC"[k%3];s.town=TOWNS[[0,6,1,2,0,9,3,4][k]];if(k>5)s.taken=true;
+    Q.forEach((q,i)=>{s.a[q[0]]=(i*(k+2)+k)%9<k+1?1:0;if(q[5]==="t")s.t[q[0]]=1});
+    Object.assign(s.x,{hob:[k%12,(k+3)%12],during:[k%10],league:0,team:k%2?"Mumbai Indians":"Chennai Super Kings"});return s});
+}
+
+function take(r){
+  seen=JSON.stringify(r);
+  pool=r.pool.map(clean);mine=clean(r.me);
+  links={wants:r.wants||null,partner:r.partner||null,incoming:r.incoming||[]};
+}
+async function load(roll,pin){
+  const r=await api("rm_load",{p_roll:roll,p_pin:pin});
+  if(r.error)return r.error;
+  session={roll:clean(r.me).roll,pin};write("sessionStorage","rm-session",session);
+  take(r);return "";
+}
+async function run(job){
+  if(busy)return; busy=true; turn++; note=ok=""; render();
+  note=await job()||""; busy=false; render();
+}
+const submit=()=>run(async()=>{
+  const roll=P.roll.trim().toUpperCase(), pin=cred.pin;
+  if(!P.n.trim())return "Enter your name.";
+  if(!P.g)return "Choose your gender.";
+  if(!/^\d{3}$/.test(roll))return "Enter your Roll No as 3 digits, for example 027.";
+  if(!P.div)return "Choose your division.";
+  if(pin.length<6)return "Use a passcode of 6 or more characters.";
+  const r=await api("rm_submit",{p_roll:roll,p_pin:pin,p_class:cred.cls,p_data:P});
+  if(r.error)return r.error;
+  const first=!session, err=await load(roll,pin); if(err)return err;
+  P.roll=session.roll;save();
+  ok=first?"Submitted. You can come back and edit it any time.":"Your details are updated.";
+});
+const signIn=()=>run(async()=>{
+  const r=await api("rm_load",{p_roll:cred.sroll,p_pin:cred.spin});
+  if(r.error)return r.error;
+  P=clean(r.me);save();cred.pin=cred.spin;cred.spin="";
+  session={roll:P.roll,pin:cred.pin};write("sessionStorage","rm-session",session);take(r);
+  ok="Your saved details are loaded. Edit and press Update.";
+});
+const act=(action,other)=>run(async()=>{
+  const r=await api("rm_match",{p_roll:session.roll,p_pin:session.pin,p_other:other,p_action:action});
+  const err=await load(session.roll,session.pin);
+  if(action==="pick"&&!r.error&&!err&&links.partner){tab="board";const b=await api("rm_board",{});if(Array.isArray(b))board=b;ok="You are now roomies."}
+  return r.error||err;
+});
+const loadBoard=()=>run(async()=>{
+  const r=await api("rm_board",{});
+  if(!Array.isArray(r))return r.error||"Could not load the list.";
+  board=r;
+});
+// Quietly checks for new entries while Best match or Roomies is open; redraws only if something changed.
+async function refresh(){
+  if(busy||document.hidden||tab==="me"||(tab==="res"&&!session))return;
+  const at=turn, on=tab, who=session;
+  const r=await api(on==="board"?"rm_board":"rm_load",on==="board"?{}:{p_roll:who.roll,p_pin:who.pin});
+  if(at!==turn||on!==tab||who!==session||r.error)return;   // the user did something meanwhile
+  if(on==="board"){if(JSON.stringify(r)===JSON.stringify(board))return;board=r}
+  else{if(JSON.stringify(r)===seen)return;take(r)}
+  note="";render();
+}
+setInterval(refresh,15000);
+document.addEventListener("visibilitychange",refresh);
+function signOut(){
+  turn++;
+  links={wants:null,partner:null,incoming:[]};armed="";
+  session=pool=null;P=blank();Object.assign(cred,{pin:"",cls:"",sroll:"",spin:""});note=ok="";
+  try{sessionStorage.removeItem("rm-session");localStorage.removeItem("rm-draft");localStorage.removeItem(KEY)}catch(e){}
+  render();
+}
+
+// ---- views ----
+const box=(id,label,type="password")=>`<label>${label}<input id="c-${id}" data-cred="${id}" type="${type}" value="${esc(cred[id])}"${id==="sroll"?' inputmode="numeric" maxlength="3"':""} autocomplete="off"></label>`;
+const status=()=>(note?`<p class="bad" role="alert">${esc(note)}</p>`:"")+(ok?`<p class="good" role="status">${ok}</p>`:"");
+function meView(){
+  const top=session?`<div class="card row"><span style="flex:1;min-width:0">Editing the entry for Roll No <b>${esc(session.roll)}</b></span><button id="out">Sign out</button></div>`
+    :`<div class="card"><h3>Already submitted? Edit your details</h3><div class="fields">${box("sroll","Roll No (3 digits)","text")}${box("spin","Passcode")}</div><p><button class="primary" id="in">Sign in</button></p></div>`;
+  const end=`<h2>${session?"Save your changes":"Submit"}</h2><div class="card">
+  <div class="fields">${box("pin",session?"Your passcode":"Choose a passcode (6 or more characters)")}${session||!LIVE?"":box("cls","Class code")}</div>
+  <p><label><input type="checkbox" id="f-taken"${P.taken?" checked":""}> I already have a roommate (lock me and take me out of the pool)</label></p>
+  <p class="mute">Classmates of your gender who sign up can see what you enter here. Once you have a roomie, both names and Roll Nos show on the Roomies page, which anyone with the link can see. Your answers and reasons never show there. You have answered ${answered(P)} of ${Q.length} questions.</p>
+  ${status()}<p><button class="primary" id="send"${busy?" disabled":""}>${busy?"Saving...":session?"Update my details":"Submit my details"}</button></p></div>`;
+  return top+form()+end;
+}
+function band(r){
+  if(r.score==null)return ["warn","Not enough answers"];
+  if(r.breakers.length)return ["bad","Dealbreaker clash"];
+  return r.score>=85?["good","Strong match"]:r.score>=70?["warn","Workable with ground rules"]:["bad","Risky for a full year"];
+}
+// Buttons that change a match need a second press.
+const btn=(action,roll,label,primary)=>{const key=action+":"+roll;
+  return `<button${primary?' class="primary"':""} data-act="${action}" data-roll="${esc(roll)}"${busy?" disabled":""}>${armed===key?"Press again to confirm":label}</button>`};
+function card(r,i){
+  const [cls,word]=band(r), n=esc(r.c.n||"Unnamed"), c=r.c;
+  const list=x=>x.map(y=>y.q[2].toLowerCase()).join(", ");
+  const shared=[...MANY.flatMap(([k,,l])=>mine.x[k].filter(v=>c.x[k].includes(v)).map(v=>l[v])),
+    ...ONE.filter(([k])=>c.x[k]!=null&&mine.x[k]===c.x[k]&&!(k==="league"&&c.x[k]===NOSPORT)).map(([k,,l])=>l[c.x[k]])];
+  if(c.x.team&&mine.x.league===c.x.league&&mine.x.team.trim().toLowerCase()===c.x.team.trim().toLowerCase())shared.push(c.x.team);
+  return `<div class="card"><div class="row"><span class="av c${i%6}" aria-hidden="true">${esc(Array.from(c.n.replace(/^Example: /,"")||"?")[0].toUpperCase())}</span><div style="flex:1;min-width:0"><h3>#${i+1} ${n}</h3><span class="pill ${cls}">${word}</span><p class="mute">${who(c)}</p></div><div class="score">${r.score??"–"}<span class="mute">/100</span></div></div>
+  <div class="bar"><i style="width:${r.score||0}%"></i></div>
+  <p class="mute">They suit you: ${pct(r.mine)} · You suit them: ${pct(r.theirs)}${r.cover<70?" · Few answers, treat with caution":""}</p>
+  ${r.breakers.length?`<p class="bad"><b>Dealbreaker:</b> ${[...new Set(r.breakers.map(b=>b.q[2].toLowerCase()))].join(", ")}.</p>`:""}
+  <ul class="chat yes"><li>${r.good.length?`<b>Matches on</b> ${list(r.good.slice(0,4))}.`:"No clear strengths yet."}</li>${shared.length?`<li><b>You both like</b> ${esc(shared.slice(0,4).join(", "))}.</li>`:""}</ul>
+  <ul class="chat no"><li>${r.bad.length?`<b>Talk about</b> ${list(r.bad.slice(0,3))}.<span class="mute">${r.bad[0].q[7]}</span>`:"No notable friction."}</li></ul>
+  <p class="row">${links.incoming.includes(c.roll)?`<span class="pill good">${n} picked you</span>${btn("pick",c.roll,"Accept",true)}${btn("decline",c.roll,"Decline")}`
+    :links.wants===c.roll?`<span class="pill warn">Waiting for ${n} to accept</span>${btn("cancel",c.roll,"Withdraw")}`:btn("pick",c.roll,`Pick ${n} as my roomie`,true)}</p></div>`;
+}
+const tips=`<div class="card"><h3>Before you say yes</h3><p>Meet them, agree a few ground rules, and ask your college whether rooms can be changed mid-year.</p></div>`;
+function resView(){
+  if(!session)return `<div class="card"><h3>Submit your details first</h3><p>Your top 5 appears here once you have submitted, or signed in.</p></div>`;
+  if(busy||!pool)return `<div class="card">${busy?"Loading the latest entries...":""}${status()}<p><button id="again">Try again</button></p></div>`;
+  if(links.partner)return status()+`<div class="card"><h3>\u{1F512} You and ${esc(links.partner.n)} are roomies</h3><p>Roll No ${esc(links.partner.roll)}. You are both out of the pool. The Roomies page shows your names together, never the reasons.</p><p>${btn("cancel",links.partner.roll,"Cancel this pairing")}</p></div>`+tips;
+  if(mine.taken)return status()+`<div class="card"><h3>\u{1F512} You are marked as having a roommate</h3><p>To rejoin the pool, untick the box under My details and press Update.</p></div>`;
+  if(!answered(mine))return `<div class="card"><h3>Answer the questions first</h3><p>Fill in your habits under My details and press Update. Then your top 5 appears here.</p></div>`;
+  const all=rank(mine,pool), ranked=all.map((r,i)=>[r,i]), asked=links.incoming.length;
+  // top 5, plus anyone further down who picked you or whom you picked
+  const list=ranked.filter(([r,i])=>i<5||links.incoming.includes(r.c.roll)||links.wants===r.c.roll);
+  if(!list.length)return status()+`<div class="card"><h3>No one to rank yet</h3><p>Everyone has a roomie, or nobody else has submitted. Check again later.</p><p><button id="again">Refresh</button></p></div>`;
+  const a=all[0], top=Math.min(all.length,5);
+  return status()+(asked?`<div class="card"><h3>${asked} roomie request${asked>1?"s":""} for you</h3><p>Accept or decline on the card below.</p></div>`:"")+`<h2>Top ${top>1?top+" matches":"match"}</h2><p class="mute">${a.breakers.length?"Everyone available has a dealbreaker clash with you.":a.score<70?"No strong match yet.":`Best match: <b>${esc(a.c.n)}</b>.`} ${all.length} still in the pool. Updates by itself. <button id="again">Refresh</button></p><p class="mute">Picking someone sends them a request. You leave the pool once they accept. You can have one request out at a time.</p>`+list.map(([r,i])=>card(r,i)).join("")+tips;
+}
+function boardView(){
+  const who=x=>`${esc(x.n)} - ${esc(x.roll)}`;
+  const rows=(board||[]).map(x=>`<div class="row q"><span style="flex:1;min-width:0">${x.mate?`<b>${who(x)}</b> roomie with <b>${who(x.mate)}</b>`:`<b>${who(x)}</b> has a roomie`}</span><span role="img" aria-label="Locked">\u{1F512}</span></div>`).join("");
+  return `<h2>Roomies</h2><p class="mute">These people are out of the pool.</p>${status()}<div class="card">${busy?"Loading...":rows||"No roomies yet."}</div><p><button id="reload">Refresh</button></p>`;
+}
+function render(){
+  for(const t of ["me","res","board"])$("t-"+t).setAttribute("aria-pressed",t===tab);
+  $("view").innerHTML=(LIVE?"":`<p class="warn"><b>Demo mode.</b> Entries are saved only on this device, and the "Example" people are made up.</p>`)+(tab==="me"?meView():tab==="res"?resView():boardView());
+}
+function go(t){
+  turn++;tab=t;note=ok="";armed="";
+  if(t==="board")loadBoard();
+  else if(t==="res"&&session)run(()=>load(session.roll,session.pin));else render();
+}
+for(const t of ["me","res","board"])$("t-"+t).onclick=()=>go(t);
+$("start").onclick=()=>{go("me");$("tabs").scrollIntoView()};
+$("view").addEventListener("input",e=>{
+  const el=e.target,p=P;
+  if(el.id==="d-roll"||el.id==="c-sroll"){const v=el.value.replace(/\D/g,"").slice(0,3);if(v!==el.value)el.value=v}
+  if(el.dataset.cred){cred[el.dataset.cred]=el.value;return}
+  if(el.dataset.many){const k=el.dataset.many,v=+el.value;p.x[k]=el.checked?[...p.x[k],v]:p.x[k].filter(i=>i!==v)}
+  else if(el.dataset.one){const k=el.dataset.one,v=el.value===""?undefined:+el.value;
+    if(k==="league"&&v!==p.x.league){p.x.team=$("x-team").value="";$("teams").innerHTML=teamList(v);$("team-box").hidden=v===NOSPORT}
+    p.x[k]=v}
+  else if(el.dataset.text)p.x[el.dataset.text]=el.value;
+  else if(el.dataset.info)p[el.dataset.info]=el.value;
+  else if(el.id==="f-dp")p.dp=+el.value;
+  else if(el.id==="f-tp")p.tp=+el.value;
+  else if(el.id==="f-town"){p.town=el.value;$("f-town-other").value="";$("town-box").hidden=el.value!=="Other"}
+  else if(el.id==="f-town-other")p.town=el.value||"Other";
+  else if(el.id==="f-name")p.n=el.value.slice(0,40);
+  else if(el.id==="f-g")p.g=el.value;
+  else if(el.id==="f-taken"){if(el.checked)p.taken=true;else delete p.taken}
+  else if(el.dataset.k){if(el.value==="")delete p[el.dataset.k][el.dataset.q];else p[el.dataset.k][el.dataset.q]=+el.value}
+  else return;
+  save();
+});
+$("view").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.id==="send")submit();
+  else if(b.id==="in")signIn();
+  else if(b.id==="out")signOut();
+  else if(b.id==="again")go("res");
+  else if(b.id==="reload")loadBoard();
+  else if(b.dataset.act){
+    const key=b.dataset.act+":"+b.dataset.roll;
+    if(armed!==key){armed=key;render()}else{armed="";act(b.dataset.act,b.dataset.roll)}
+  }
+});
+$("view").addEventListener("keydown",e=>{if(e.key==="Escape"&&e.target.classList.contains("info"))e.target.blur()});
+render();
+</script>
+</body>
+</html>
