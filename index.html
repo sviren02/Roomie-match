@@ -63,6 +63,13 @@ legend{float:left;width:100%;font-weight:600;padding:0}
 .fields .fh{display:flex;gap:6px;align-items:center}
 .fields .fh label{flex:none;display:block}
 .fields .f select{color:var(--ink);font-size:.95rem}
+button.link{background:none;border:0;box-shadow:none;padding:0;color:var(--edge);text-decoration:underline;font-weight:600}
+button.link:active{transform:none}
+.prof{background:var(--soft);border-radius:12px;padding:14px 16px;margin-top:12px}
+.prof h4{margin:14px 0 6px;font-size:.95rem}.prof h4:first-child{margin-top:0}
+.prof dl{display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:4px 14px;margin:0;font-size:.9rem}
+.prof dt{color:var(--mute)}.prof dd{margin:0}
+.prof .lit{font-weight:700;color:var(--good)}
 button.info{width:18px;height:18px;padding:0;flex:none;border-radius:50%;box-shadow:none;border-color:var(--edge);color:var(--edge);font:700 12px/1 Georgia,serif;cursor:help}
 button.info:active{transform:none}
 .tip{display:none;position:absolute;left:0;right:0;bottom:100%;z-index:3;min-width:min(260px,100%);padding:10px 12px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:.8rem;line-height:1.45}
@@ -195,9 +202,9 @@ function fit(q,a,b){
   if(a.t[id]==null||b.a[id]==null)return null;
   const over=b.a[id]-a.t[id]; return {s:over<=0?1:Math.max(0,1-over*0.6),broken:over>0};
 }
-// Common ground: points for every hobby, free-time habit, MBA plan, league and team you share.
+// Common ground: points for every hobby, free-time habit, MBA plan and sports league you share.
 // 12 points fills the bar, and common ground makes up 30% of the score.
-const IPTS={hob:2,free:2,during:2,league:2,team:3,post:3}, ICAP=12, ISHARE=0.3;
+const IPTS={hob:2,free:2,during:2,league:2}, ICAP=12, ISHARE=0.3;
 const same=s=>String(s||"").trim().toLowerCase();
 function common(me,c){
   const items=[]; let pts=0;
@@ -205,9 +212,7 @@ function common(me,c){
   for(const [k,,l] of MANY)for(const v of me.x[k])if(c.x[k].includes(v))add(l[v],IPTS[k]);
   for(const l of me.x.leagues)if(l!==NOSPORT&&c.x.leagues.includes(l)){
     add(LEAGUES[l],IPTS.league);
-    if(same(me.x.teams[l])&&same(me.x.teams[l])===same(c.x.teams[l]))add(me.x.teams[l].trim()+" fans",IPTS.team);
   }
-  for(const [k,,l] of ONE)if(me.x[k]!=null&&me.x[k]===c.x[k])add("Both plan: "+l[me.x[k]],IPTS.post);
   const had=a=>a.x.hob.length+a.x.free.length+a.x.during.length+a.x.leagues.length>0;
   return {pts,items:items.sort((a,b)=>b.pts-a.pts),fit:had(me)&&had(c)?Math.min(1,pts/ICAP):null};
 }
@@ -251,7 +256,7 @@ const opts=(list,val,ph)=>`<option value="">${ph}</option>`+list.map((o,i)=>`<op
 const teamBoxes=x=>x.leagues.filter(l=>l!==NOSPORT).map(l=>`<label>${LEAGUES[l]} team<input id="x-team-${l}" data-team="${l}" list="teams-${l}" maxlength="40" value="${esc(x.teams[l]||"")}" placeholder="Pick or type a team"><datalist id="teams-${l}">${(TEAMS[l]||[]).map(t=>`<option value="${t}">`).join("")}</datalist></label>`).join("");
 function trivia(p){
   const x=p.x, pick=([k,label,l])=>`<label>${label}<select id="x-${k}" data-one="${k}">${opts(l,x[k],"Choose")}</select></label>`;
-  return `<h2>About you</h2><p class="mute">This counts towards your match score. Each hobby, free-time habit or MBA plan you share earns 2 points, a shared sports league 2 more, the same team 3 more, and the same main plan after the MBA 3. Common ground makes up 30% of the score.</p><div class="card">`+
+  return `<h2>About you</h2><p class="mute">This counts towards your match score. Each hobby, free-time habit, MBA plan or sports league you share earns 2 points. Common ground makes up 30% of the score.</p><div class="card">`+
   MANY.map(([k,label,l,hint])=>`<fieldset class="q"><legend>${label}</legend><p class="mute">${hint}</p><div class="chips">${l.map((o,i)=>`<label><input type="checkbox" id="x-${k}-${i}" data-many="${k}" value="${i}"${x[k].includes(i)?" checked":""}>${o}</label>`).join("")}</div></fieldset>`).join("")+
   `<fieldset class="q"><legend>Favourite sports leagues</legend><p class="mute">Pick every league you follow, then name your team for each.</p><div class="chips">${LEAGUES.map((o,i)=>`<label><input type="checkbox" id="x-league-${i}" data-league="${i}" value="${i}"${x.leagues.includes(i)?" checked":""}>${o}</label>`).join("")}</div><div class="fields" id="team-boxes">${teamBoxes(x)}</div></fieldset>`+
   `<div class="q"><div class="fields">${ONE.map(pick).join("")}</div>
@@ -507,6 +512,31 @@ function matchActions(roll,n){
   if(open)return `<span class="mute">Withdraw your open request to pick someone else.</span>`;
   return btn("pick",roll,`Pick ${n} as my roomie`,true);
 }
+let openProf=new Set();
+// A match's whole form, read-only. Things you share with them are bold and green.
+function profile(c){
+  const li=(l,vals,shared)=>vals.length?vals.map(v=>`<span class="${shared.includes(v)?"lit":""}">${esc(l[v])}</span>`).join(", "):"Nothing chosen";
+  const row=(k,v)=>`<dt>${k}</dt><dd>${v}</dd>`;
+  const ans=(q,p)=>p.a[q[0]]==null?"Not answered":esc(q[4][p.a[q[0]]]);
+  const lim=(q,p)=>q[5]!=="t"?"":row("Most they accept",p.t[q[0]]==null?"Not answered":esc((q[8]||q[4])[p.t[q[0]]]));
+  let h=`<div class="prof"><h4>Details</h4><dl>`+
+    [["Name",c.n],["Division",c.div],["Roll No",c.roll],["Age",c.age],["Hometown",c.town],["Languages",c.lang],["Background before the MBA",c.work],["Work experience",c.exp&&c.exp+" years"],["Companies worked at",c.co]]
+      .filter(([,v])=>v).map(([k,v])=>row(k,esc(v))).join("")+
+    row("Division they want in a roommate",`${esc(DP[c.dp])} · ${WL[c.w.div]}`)+
+    row("Hometown they want in a roommate",`${esc(TP.find(t=>t[0]===c.tp)?.[1]||"No preference")} · ${WL[c.w.town]}`)+`</dl>`;
+  let g="";
+  for(const q of Q){
+    if(q[1]!==g){h+=(g?"</dl>":"")+`<h4>${q[1]}</h4><dl>`;g=q[1]}
+    const mineSame=mine.a[q[0]]!=null&&mine.a[q[0]]===c.a[q[0]];
+    h+=row(esc(q[2]),`<span class="${mineSame?"lit":""}">${ans(q,c)}</span>`)+lim(q,c)+row("How important to them",WL[c.w[q[0]]]);
+  }
+  h+=`</dl><h4>About them</h4><dl>`;
+  for(const [k,label,l] of MANY)h+=row(label,li(l,c.x[k],mine.x[k]));
+  h+=row("Sports leagues",c.x.leagues.length?c.x.leagues.map(l=>`<span class="${mine.x.leagues.includes(l)?"lit":""}">${esc(LEAGUES[l])}${c.x.teams[l]?`: ${esc(c.x.teams[l])}`:""}</span>`).join(", "):"Nothing chosen");
+  for(const [k,label,l] of ONE)h+=row(label,c.x[k]==null?"Not answered":`<span class="${mine.x[k]===c.x[k]?"lit":""}">${esc(l[c.x[k]])}</span>`);
+  h+=row("Anything else",esc(c.x.note||"Nothing added"));
+  return h+`</dl></div>`;
+}
 function card(r,i){
   const [cls,word]=band(r), n=esc(r.c.n||"Unnamed"), c=r.c;
   const list=x=>x.map(y=>y.q[2].toLowerCase()).join(", ");
@@ -517,6 +547,7 @@ function card(r,i){
   ${r.breakers.length?`<p class="bad"><b>Dealbreaker:</b> ${[...new Set(r.breakers.map(b=>b.q[2].toLowerCase()))].join(", ")}.</p>`:""}
   <ul class="chat yes"><li>${r.good.length?`<b>Matches on</b> ${list(r.good.slice(0,4))}.`:"No clear strengths yet."}</li><li><b>Common ground: ${cm.pts} point${cm.pts===1?"":"s"}.</b> ${shown.length?esc(shown.map(i=>`${i.label} (+${i.pts})`).join(", "))+(cm.items.length>8?`, and ${cm.items.length-8} more`:""):"Nothing in common yet."}</li></ul>
   <ul class="chat no"><li>${r.bad.length?`<b>Talk about</b> ${list(r.bad.slice(0,3))}.<span class="mute">${r.bad[0].q[7]}</span>`:"No notable friction."}</li></ul>
+  <p><button class="link" data-prof="${esc(c.roll)}" aria-expanded="${openProf.has(c.roll)}">${openProf.has(c.roll)?"Hide":"View"} ${n}'s full profile and answers</button></p>${openProf.has(c.roll)?profile(c):""}
   <p class="row">${matchActions(c.roll,n)}</p></div>`;
 }
 const tips=`<div class="card"><h3>Before you say yes</h3><p>Meet them, agree a few ground rules, and ask your college whether rooms can be changed mid-year.</p></div>`;
@@ -601,6 +632,7 @@ $("view").addEventListener("click",e=>{
   else if(b.id==="out")signOut();
   else if(b.id==="again")go("res");
   else if(b.id==="reload")loadBoard();
+  else if(b.dataset.prof){const k=b.dataset.prof;openProf.has(k)?openProf.delete(k):openProf.add(k);render()}
   else if(b.dataset.act){
     const key=b.dataset.act+":"+b.dataset.roll;
     if(armed!==key){armed=key;render()}else{armed="";act(b.dataset.act,b.dataset.roll)}

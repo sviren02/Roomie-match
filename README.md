@@ -22,7 +22,7 @@ Roomie-match is a web app for one class group choosing who to share a room with.
 
 1. **My details:** fill in **every field** and press Submit. The class code is `SPJ-023` and is filled in for you. If you already have a roommate, tick **I already have a roommate** instead and skip the questions: you give your name, gender, division and Roll No, plus your roommate's name and Roll No.
 2. **Note your passcode.** It is created for you: the first 3 letters of your name and 3 random digits, for example `pri482`.
-3. **Best match:** see your top 5, what you match on and what to talk about first.
+3. **Best match:** see your top 5, what you match on and what to talk about first. Press **View their full profile and answers** on any card to read everything that person filled in, with what you share highlighted.
 4. **Pick one person.** If they do not reply, withdraw the request from Best match and pick someone else.
 5. **They respond.** They sign in, open Best match and press Accept or Decline. No email or message is sent, so tell them to check.
 6. **Roomies:** once accepted, you both leave the pool and appear as a pair, in the Boys or Girls section.
@@ -87,8 +87,6 @@ The form also asks for your age, languages, background before the MBA, work expe
 | A way of spending free time | 2 |
 | A plan during the MBA | 2 |
 | A sports league | 2 |
-| The same team in that league | 3 more |
-| The same main plan after the MBA | 3 |
 
   12 points fills the common-ground bar, so more than that earns nothing extra. Each card lists exactly what you share and the points it earned. If either person has not filled in this section, only lifestyle fit counts.
 
