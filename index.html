@@ -114,12 +114,12 @@ const Q=[
 ];
 // Trivia is for conversation only and never changes the score. [key, label, options]; multi-pick then single-pick.
 const MANY=[
-["hob","Hobbies",["Gym or fitness","Playing sports","Reading","Music","Gaming","Cooking","Photography","Art and design","Dance or theatre","Trekking and travel","Writing","Board games and quizzes"]],
-["free","How you spend free time",["Sleeping and resting","Movies and series","Going out with friends","Calls with family or partner","Exploring the city and food","Playing or watching sport","Side projects","Time alone"]],
-["during","Plans during the MBA",["Consulting prep","Finance prep","Product or tech roles","Marketing","Start a venture","Case competitions","Lead a club or committee","Sports and cultural fests","Exchange term","Build a network"]]];
+["hob","Hobbies",["Gym or fitness","Playing sports","Reading","Music","Gaming","Cooking","Photography","Art and design","Dance or theatre","Trekking and travel","Writing","Board games and quizzes","Yoga or meditation","Running or cycling","Singing or playing an instrument","Films and film-making","Coding and tech tinkering","Investing and markets","Fashion and styling","Gardening or plants","Volunteering","Public speaking and debate","Anime and comics","Stand-up and improv","Collecting"],"What you would happily do on a free weekend. Pick as many as you like."],
+["free","How you spend free time",["Sleeping and resting","Movies and series","Going out with friends","Calls with family or partner","Exploring the city and food","Playing or watching sport","Side projects","Time alone","Scrolling and short videos","Podcasts and audiobooks","Cafe hopping","Late-night chai and long talks","Parties and nightlife","Weekend trips out of town","Going home on weekends","Cooking or ordering in together","Online gaming with friends","Shopping","Religious or spiritual practice","Catching up on news"],"This shows when the room is likely to be busy, noisy or empty."],
+["during","Plans during the MBA",["Consulting prep","Finance prep","Product or tech roles","Marketing","Start a venture","Case competitions","Lead a club or committee","Sports and cultural fests","Exchange term","Build a network","Top the academics","General management roles","Operations and supply chain","HR and people roles","Data and analytics","Join the placement committee","Research or live projects","Professional certifications such as CFA or FRM","Social impact work","Improve fitness and health","Explore before deciding","Make close friends and enjoy campus"],"Shared goals make good study partners and explain busy weeks."]];
 const ONE=[
-["post","Main plan after the MBA",["Consulting","Investment banking or finance","Product or tech","Marketing or sales","General management","My own venture","Family business","Social or public sector","Still exploring"]],
-["league","Favourite sports league",["IPL","International cricket","Premier League","La Liga","Champions League","NBA","Formula 1","ISL","Pro Kabaddi","Another league","I don't follow sport"]]];
+["post","Main plan after the MBA",["Consulting","Investment banking or finance","Product or tech","Marketing or sales","General management","My own venture","Family business","Social or public sector","Still exploring"]]];
+const LEAGUES=["IPL","International cricket","Premier League","La Liga","Champions League","NBA","Formula 1","ISL","Pro Kabaddi","Another league","I don't follow sport"];
 const TEAMS=[["Chennai Super Kings","Mumbai Indians","Royal Challengers Bengaluru","Kolkata Knight Riders","Sunrisers Hyderabad","Delhi Capitals","Punjab Kings","Rajasthan Royals","Gujarat Titans","Lucknow Super Giants"],
 ["India","Australia","England","South Africa","New Zealand","Pakistan","Sri Lanka"],
 ["Arsenal","Aston Villa","Chelsea","Liverpool","Manchester City","Manchester United","Newcastle United","Tottenham Hotspur"],
@@ -142,7 +142,7 @@ const norm=s=>s.toLowerCase().replace(/^\s*(division|div\b\.?)/,"").replace(/[^a
 const wt=(q,p)=>(q===DIV&&p.dp===2)||(q===TOWN&&p.tp!==0)?0:WV[p.w[q[0]]];
 const WHY=`<b>Don't care:</b> not counted in the score.<br><b>Nice to have:</b> counts a little.<br><b>Very important:</b> counts 3 times as much as Nice to have.<br><b>Dealbreaker:</b> counts 5 times as much, and a clash flags the person and ranks them below everyone without one.<br>A clash means the other person goes past the most you accept or, where there is no such question, your answers are two or more steps apart. For Division and Hometown, it means your preference is not met.`;
 const WL=["Don't care","Nice to have","Very important","Dealbreaker"], WV=[0,1,3,5], KEY="roommate-match-v1";
-const blank=()=>({n:"",g:"",div:"",roll:"",age:"",town:"",lang:"",work:"",dp:0,tp:2,a:{},t:{},x:{hob:[],free:[],during:[],team:"",note:""},w:Object.fromEntries(ALL.map(q=>[q[0],q[6]]))});
+const blank=()=>({n:"",g:"",div:"",roll:"",age:"",town:"",lang:"",work:"",dp:0,tp:2,a:{},t:{},x:{hob:[],free:[],during:[],leagues:[],teams:{},note:""},w:Object.fromEntries(ALL.map(q=>[q[0],q[6]]))});
 
 // Keeps only known keys and in-range numbers, so a pasted code cannot inject anything.
 function clean(o){
@@ -162,7 +162,11 @@ function clean(o){
     if(ok(o.w?.[id],4))p.w[id]=o.w[id];}
   for(const [k,,l] of MANY)if(Array.isArray(o.x?.[k]))p.x[k]=[...new Set(o.x[k])].filter(v=>Number.isInteger(v)&&v>=0&&v<l.length);
   for(const [k,,l] of ONE){const v=o.x?.[k];if(Number.isInteger(v)&&v>=0&&v<l.length)p.x[k]=v}
-  p.x.team=String(o.x?.team||"").slice(0,40); p.x.note=String(o.x?.note||"").slice(0,200);
+  // entries saved before several leagues were allowed have one "league" and "team"
+  const ls=Array.isArray(o.x?.leagues)?o.x.leagues:[o.x?.league];
+  p.x.leagues=[...new Set(ls)].filter(v=>Number.isInteger(v)&&v>=0&&v<LEAGUES.length);
+  for(const l of p.x.leagues){const t=o.x?.teams?.[l]??(l===o.x?.league?o.x?.team:"");if(t&&l!==NOSPORT)p.x.teams[l]=String(t).slice(0,40)}
+  p.x.note=String(o.x?.note||"").slice(0,200);
   return p;
 }
 // How well b suits a on one question: {s:0..1, broken:bool} or null if unanswered.
@@ -219,13 +223,13 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const person=()=>P;
 const opts=(list,val,ph)=>`<option value="">${ph}</option>`+list.map((o,i)=>`<option value="${i}"${val===i?" selected":""}>${o}</option>`).join("");
 
-const teamList=l=>(TEAMS[l]||[]).map(t=>`<option value="${t}">`).join("");
+const teamBoxes=x=>x.leagues.filter(l=>l!==NOSPORT).map(l=>`<label>${LEAGUES[l]} team<input id="x-team-${l}" data-team="${l}" list="teams-${l}" maxlength="40" value="${esc(x.teams[l]||"")}" placeholder="Pick or type a team"><datalist id="teams-${l}">${(TEAMS[l]||[]).map(t=>`<option value="${t}">`).join("")}</datalist></label>`).join("");
 function trivia(p){
   const x=p.x, pick=([k,label,l])=>`<label>${label}<select id="x-${k}" data-one="${k}">${opts(l,x[k],"Choose")}</select></label>`;
   return `<h2>About you, just for fun</h2><p class="mute">Optional. This never changes the score. It shows common ground and gives you things to talk about.</p><div class="card">`+
-  MANY.map(([k,label,l])=>`<fieldset class="q"><legend>${label}</legend><div class="chips">${l.map((o,i)=>`<label><input type="checkbox" id="x-${k}-${i}" data-many="${k}" value="${i}"${x[k].includes(i)?" checked":""}>${o}</label>`).join("")}</div></fieldset>`).join("")+
-  `<div class="q"><div class="fields">${ONE.map(pick).join("")}
-  <label id="team-box"${x.league===NOSPORT?" hidden":""}>Favourite team<input id="x-team" data-text="team" list="teams" maxlength="40" value="${esc(x.team)}" placeholder="Pick or type a team"><datalist id="teams">${teamList(x.league)}</datalist></label></div>
+  MANY.map(([k,label,l,hint])=>`<fieldset class="q"><legend>${label}</legend><p class="mute">${hint}</p><div class="chips">${l.map((o,i)=>`<label><input type="checkbox" id="x-${k}-${i}" data-many="${k}" value="${i}"${x[k].includes(i)?" checked":""}>${o}</label>`).join("")}</div></fieldset>`).join("")+
+  `<fieldset class="q"><legend>Favourite sports leagues</legend><p class="mute">Pick every league you follow, then name your team for each.</p><div class="chips">${LEAGUES.map((o,i)=>`<label><input type="checkbox" id="x-league-${i}" data-league="${i}" value="${i}"${x.leagues.includes(i)?" checked":""}>${o}</label>`).join("")}</div><div class="fields" id="team-boxes">${teamBoxes(x)}</div></fieldset>`+
+  `<div class="q"><div class="fields">${ONE.map(pick).join("")}</div>
   <div class="fields"><label>Anything else about you<input id="x-note" data-text="note" maxlength="200" value="${esc(x.note)}" placeholder="A fun fact"></label></div></div></div>`;
 }
 const weight=(p,id)=>`<div class="f"><span class="fh"><label for="w-${id}">How much it matters</label><button type="button" class="info" aria-label="What the levels mean" aria-describedby="tip-${id}">i</button><span class="tip" role="tooltip" id="tip-${id}">${WHY}</span></span><select id="w-${id}" data-k="w" data-q="${id}">${WL.map((x,i)=>`<option value="${i}"${p.w[id]===i?" selected":""}>${x}</option>`).join("")}</select></div>`;
@@ -280,7 +284,10 @@ function demo(fn,a){
   const k="r:"+a.p_roll.trim(), row=db[k], keep=()=>{write("localStorage","rm-demo",db);return {ok:true}};
   if(fn==="rm_submit"){
     if(row&&row.pin!==a.p_pin)return {error:"This roll number is already registered. Sign in with its passcode to edit it."};
-    db[k]={pin:a.p_pin,wants:row?.wants||null,data:{...a.p_data,roll:k.slice(2),g:row?row.data.g:a.p_data.g}};return keep();
+    db[k]={pin:a.p_pin,wants:row?.wants||null,data:{...a.p_data,roll:k.slice(2),g:row?row.data.g:a.p_data.g}};
+    // ticking "I already have a roommate" drops open requests to and from you
+    if(a.p_data.taken&&!(db["r:"+db[k].wants]?.wants===k.slice(2))){db[k].wants=null;for(const v of Object.values(db))if(v.wants===k.slice(2))v.wants=null}
+    return keep();
   }
   if(!row||row.pin!==a.p_pin)return {error:"No entry for that roll number and passcode."};
   const me=k.slice(2), them=db["r:"+a.p_other];
@@ -305,7 +312,7 @@ function samples(g){
   const names=g==="F"?["Asha","Meera","Nisha","Priya","Riya","Sana","Tara","Isha"]:["Arjun","Dev","Kabir","Manav","Rohan","Vikram","Yash","Neel"];
   return names.map((n,k)=>{const s=blank();s.n="Example: "+n;s.g=g;s.roll=String((g==="F"?951:901)+k);s.div="ABC"[k%3];s.town=TOWNS[[0,6,1,2,0,9,3,4][k]];if(k>5)s.taken=true;
     Q.forEach((q,i)=>{s.a[q[0]]=(i*(k+2)+k)%9<k+1?1:0;if(q[5]==="t")s.t[q[0]]=1});
-    Object.assign(s.x,{hob:[k%12,(k+3)%12],during:[k%10],league:0,team:k%2?"Mumbai Indians":"Chennai Super Kings"});return s});
+    Object.assign(s.x,{hob:[k%12,(k+3)%12],during:[k%10],leagues:[0],teams:{0:k%2?"Mumbai Indians":"Chennai Super Kings"}});return s});
 }
 
 function take(r){
@@ -407,13 +414,16 @@ function card(r,i){
   const [cls,word]=band(r), n=esc(r.c.n||"Unnamed"), c=r.c;
   const list=x=>x.map(y=>y.q[2].toLowerCase()).join(", ");
   const shared=[...MANY.flatMap(([k,,l])=>mine.x[k].filter(v=>c.x[k].includes(v)).map(v=>l[v])),
-    ...ONE.filter(([k])=>c.x[k]!=null&&mine.x[k]===c.x[k]&&!(k==="league"&&c.x[k]===NOSPORT)).map(([k,,l])=>l[c.x[k]])];
-  if(c.x.team&&mine.x.league===c.x.league&&mine.x.team.trim().toLowerCase()===c.x.team.trim().toLowerCase())shared.push(c.x.team);
+    ...ONE.filter(([k])=>c.x[k]!=null&&mine.x[k]===c.x[k]).map(([k,,l])=>l[c.x[k]])];
+  // shared leagues come first, with the team when you both back the same one
+  const same=s=>String(s||"").trim().toLowerCase();
+  shared.unshift(...mine.x.leagues.filter(l=>l!==NOSPORT&&c.x.leagues.includes(l)).map(l=>
+    c.x.teams[l]&&same(c.x.teams[l])===same(mine.x.teams[l])?`${c.x.teams[l]} (${LEAGUES[l]})`:LEAGUES[l]));
   return `<div class="card"><div class="row"><span class="av c${i%6}" aria-hidden="true">${esc(Array.from(c.n.replace(/^Example: /,"")||"?")[0].toUpperCase())}</span><div style="flex:1;min-width:0"><h3>#${i+1} ${n}</h3><span class="pill ${cls}">${word}</span><p class="mute">${who(c)}</p></div><div class="score">${r.score??"–"}<span class="mute">/100</span></div></div>
   <div class="bar"><i style="width:${r.score||0}%"></i></div>
   <p class="mute">They suit you: ${pct(r.mine)} · You suit them: ${pct(r.theirs)}${r.cover<70?" · Few answers, treat with caution":""}</p>
   ${r.breakers.length?`<p class="bad"><b>Dealbreaker:</b> ${[...new Set(r.breakers.map(b=>b.q[2].toLowerCase()))].join(", ")}.</p>`:""}
-  <ul class="chat yes"><li>${r.good.length?`<b>Matches on</b> ${list(r.good.slice(0,4))}.`:"No clear strengths yet."}</li>${shared.length?`<li><b>You both like</b> ${esc(shared.slice(0,4).join(", "))}.</li>`:""}</ul>
+  <ul class="chat yes"><li>${r.good.length?`<b>Matches on</b> ${list(r.good.slice(0,4))}.`:"No clear strengths yet."}</li>${shared.length?`<li><b>You both like</b> ${esc(shared.slice(0,6).join(", "))}.</li>`:""}</ul>
   <ul class="chat no"><li>${r.bad.length?`<b>Talk about</b> ${list(r.bad.slice(0,3))}.<span class="mute">${r.bad[0].q[7]}</span>`:"No notable friction."}</li></ul>
   <p class="row">${links.incoming.includes(c.roll)?`<span class="pill good">${n} picked you</span>${btn("pick",c.roll,"Accept",true)}${btn("decline",c.roll,"Decline")}`
     :links.wants===c.roll?`<span class="pill warn">Waiting for ${n} to accept</span>${btn("cancel",c.roll,"Withdraw")}`:btn("pick",c.roll,`Pick ${n} as my roomie`,true)}</p></div>`;
@@ -454,8 +464,14 @@ $("view").addEventListener("input",e=>{
   if(el.dataset.cred){cred[el.dataset.cred]=el.value;return}
   if(el.dataset.many){const k=el.dataset.many,v=+el.value;p.x[k]=el.checked?[...p.x[k],v]:p.x[k].filter(i=>i!==v)}
   else if(el.dataset.one){const k=el.dataset.one,v=el.value===""?undefined:+el.value;
-    if(k==="league"&&v!==p.x.league){p.x.team=$("x-team").value="";$("teams").innerHTML=teamList(v);$("team-box").hidden=v===NOSPORT}
     p.x[k]=v}
+  else if(el.dataset.league){const v=+el.dataset.league;
+    // "I don't follow sport" cannot be combined with a league
+    p.x.leagues=!el.checked?p.x.leagues.filter(i=>i!==v):v===NOSPORT?[v]:[...p.x.leagues.filter(i=>i!==NOSPORT&&i!==v),v];
+    for(const k in p.x.teams)if(!p.x.leagues.includes(+k))delete p.x.teams[k];
+    LEAGUES.forEach((_,i)=>$("x-league-"+i).checked=p.x.leagues.includes(i));
+    $("team-boxes").innerHTML=teamBoxes(p.x)}
+  else if(el.dataset.team)p.x.teams[el.dataset.team]=el.value;
   else if(el.dataset.text)p.x[el.dataset.text]=el.value;
   else if(el.dataset.info)p[el.dataset.info]=el.value;
   else if(el.id==="f-dp")p.dp=+el.value;
