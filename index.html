@@ -65,11 +65,17 @@ legend{float:left;width:100%;font-weight:600;padding:0}
 .fields .f select{color:var(--ink);font-size:.95rem}
 button.link{background:none;border:0;box-shadow:none;padding:0;color:var(--edge);text-decoration:underline;font-weight:600}
 button.link:active{transform:none}
-.prof{background:var(--soft);border-radius:12px;padding:14px 16px;margin-top:12px}
-.prof h4{margin:14px 0 6px;font-size:.95rem}.prof h4:first-child{margin-top:0}
-.prof dl{display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:4px 14px;margin:0;font-size:.9rem}
-.prof dt{color:var(--mute)}.prof dd{margin:0}
-.prof .lit{font-weight:700;color:var(--good)}
+.prof{background:var(--soft);border-radius:12px;padding:12px 14px;margin-top:12px}
+.prof h4{margin:12px 0 6px;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}.prof h4:first-of-type{margin-top:0}
+.sum{display:flex;gap:8px;flex-wrap:wrap}.sum b{border-radius:99px;padding:3px 12px;font-size:.85rem}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.tile{border-radius:10px;padding:6px 10px;font-size:.85rem;line-height:1.25;border:1.6px solid var(--line);background:var(--card)}
+.tile small{display:block;color:var(--mute);font-size:.72rem}.tile span{font-weight:600}
+.tile em{display:block;font-style:normal;font-size:.7rem;color:var(--mute)}
+.tile.g{background:#e3f6ea;border-color:#8fd3a8}.tile.r{background:#fde8e6;border-color:#eba29b}.tile.y{background:#fff5dc;border-color:#ecd08a}
+.tile.g small,.tile.r small,.tile.y small{color:inherit;opacity:.75}
+.sum .g{background:#e3f6ea;color:var(--good)}.sum .r{background:#fde8e6;color:var(--bad)}.sum .y{background:#fff5dc;color:var(--warn)}
+.tile.d::after{content:"Dealbreaker";display:block;font-size:.68rem;font-weight:700;color:var(--bad)}
 button.info{width:18px;height:18px;padding:0;flex:none;border-radius:50%;box-shadow:none;border-color:var(--edge);color:var(--edge);font:700 12px/1 Georgia,serif;cursor:help}
 button.info:active{transform:none}
 .tip{display:none;position:absolute;left:0;right:0;bottom:100%;z-index:3;min-width:min(260px,100%);padding:10px 12px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:.8rem;line-height:1.45}
@@ -513,29 +519,38 @@ function matchActions(roll,n){
   return btn("pick",roll,`Pick ${n} as my roomie`,true);
 }
 let openProf=new Set();
-// A match's whole form, read-only. Things you share with them are bold and green.
+// A match's whole form at a glance, read-only. Green = fits you, amber = close, red = clash, grey = just information.
 function profile(c){
-  const li=(l,vals,shared)=>vals.length?vals.map(v=>`<span class="${shared.includes(v)?"lit":""}">${esc(l[v])}</span>`).join(", "):"Nothing chosen";
-  const row=(k,v)=>`<dt>${k}</dt><dd>${v}</dd>`;
-  const ans=(q,p)=>p.a[q[0]]==null?"Not answered":esc(q[4][p.a[q[0]]]);
-  const lim=(q,p)=>q[5]!=="t"?"":row("Most they accept",p.t[q[0]]==null?"Not answered":esc((q[8]||q[4])[p.t[q[0]]]));
-  let h=`<div class="prof"><h4>Details</h4><dl>`+
-    [["Name",c.n],["Division",c.div],["Roll No",c.roll],["Age",c.age],["Hometown",c.town],["Languages",c.lang],["Background before the MBA",c.work],["Work experience",c.exp&&c.exp+" years"],["Companies worked at",c.co]]
-      .filter(([,v])=>v).map(([k,v])=>row(k,esc(v))).join("")+
-    row("Division they want in a roommate",`${esc(DP[c.dp])} · ${WL[c.w.div]}`)+
-    row("Hometown they want in a roommate",`${esc(TP.find(t=>t[0]===c.tp)?.[1]||"No preference")} · ${WL[c.w.town]}`)+`</dl>`;
-  let g="";
+  const tile=(k,v,cls="",extra="")=>`<div class="tile ${cls}"><small>${k}</small><span>${v}</span>${extra}</div>`;
+  const tiles=a=>`<div class="tiles">${a.join("")}</div>`;
+  const cnt={g:0,y:0,r:0};
+  let h=`<div class="prof"><h4>Details</h4>`+tiles([["Division",c.div],["Roll No",c.roll],["Age",c.age],["Hometown",c.town],["Languages",c.lang],["Before the MBA",c.work],["Experience",c.exp&&c.exp+" yrs"],["Worked at",c.co]]
+    .filter(([,v])=>v).map(([k,v])=>tile(k,esc(v))));
+  const divFit=fit(DIV,mine,c), townFit=fit(TOWN,mine,c), pref=[];
+  if(divFit)pref.push(tile("Division",esc(c.div),divFit.s?"g":"r"));
+  if(townFit)pref.push(tile("Hometown",esc(c.town),townFit.s?"g":"r"));
+  const body=[];let g="",cur=[];
+  const flush=()=>{if(cur.length)body.push(`<h4>${g}</h4>`+tiles(cur));cur=[]};
   for(const q of Q){
-    if(q[1]!==g){h+=(g?"</dl>":"")+`<h4>${q[1]}</h4><dl>`;g=q[1]}
-    const mineSame=mine.a[q[0]]!=null&&mine.a[q[0]]===c.a[q[0]];
-    h+=row(esc(q[2]),`<span class="${mineSame?"lit":""}">${ans(q,c)}</span>`)+lim(q,c)+row("How important to them",WL[c.w[q[0]]]);
+    if(q[1]!==g){flush();g=q[1]}
+    const id=q[0];
+    if(c.a[id]==null){cur.push(tile(esc(q[2]),"Not answered"));continue}
+    const f=[fit(q,mine,c),fit(q,c,mine)].filter(Boolean), s=f.length?Math.min(...f.map(x=>x.s)):null, broken=f.some(x=>x.broken);
+    const cls=s==null?"":broken||s<0.75?"r":s>=0.85?"g":"y";
+    if(cls&&(mine.w[id]>0||c.w[id]>0)){cnt[cls]++}
+    const tol=q[5]==="t"&&c.t[id]!=null?`<em>accepts: ${esc((q[8]||q[4])[c.t[id]])}</em>`:"";
+    cur.push(tile(esc(q[2]),esc(q[4][c.a[id]]),cls+(c.w[id]===3?" d":""),tol));
   }
-  h+=`</dl><h4>About them</h4><dl>`;
-  for(const [k,label,l] of MANY)h+=row(label,li(l,c.x[k],mine.x[k]));
-  h+=row("Sports leagues",c.x.leagues.length?c.x.leagues.map(l=>`<span class="${mine.x.leagues.includes(l)?"lit":""}">${esc(LEAGUES[l])}${c.x.teams[l]?`: ${esc(c.x.teams[l])}`:""}</span>`).join(", "):"Nothing chosen");
-  for(const [k,label,l] of ONE)h+=row(label,c.x[k]==null?"Not answered":`<span class="${mine.x[k]===c.x[k]?"lit":""}">${esc(l[c.x[k]])}</span>`);
-  h+=row("Anything else",esc(c.x.note||"Nothing added"));
-  return h+`</dl></div>`;
+  flush();
+  if(pref.length){for(const t of pref)cnt[/ g"/.test(t)?"g":"r"]++;h+=`<h4>Your preferences for them</h4>`+tiles(pref)}
+  h+=`<h4>At a glance</h4><div class="sum"><b class="g">${cnt.g} fit</b><b class="y">${cnt.y} close</b><b class="r">${cnt.r} clash</b></div>`+body.join("");
+  // About them: shared items are green, the rest grey
+  const chips=(l,vals,mineVals)=>vals.length?vals.map(v=>`<div class="tile ${mineVals.includes(v)?"g":""}"><span>${esc(l[v])}</span></div>`).join(""):`<div class="tile">Nothing chosen</div>`;
+  h+=`<h4>About them</h4>`;
+  for(const [k,label,l] of MANY)h+=`<p class="mute" style="margin:6px 0 4px">${label}</p><div class="tiles">${chips(l,c.x[k],mine.x[k])}</div>`;
+  h+=`<p class="mute" style="margin:6px 0 4px">Sports leagues</p><div class="tiles">${c.x.leagues.length?c.x.leagues.map(l=>`<div class="tile ${mine.x.leagues.includes(l)?"g":""}"><span>${esc(LEAGUES[l])}</span>${c.x.teams[l]?`<em>${esc(c.x.teams[l])}</em>`:""}</div>`).join(""):`<div class="tile">Nothing chosen</div>`}</div>`;
+  h+=`<div class="tiles" style="margin-top:8px">`+ONE.map(([k,label,l])=>tile(label,c.x[k]==null?"Not answered":esc(l[c.x[k]]),c.x[k]!=null&&mine.x[k]===c.x[k]?"g":"")).join("")+(c.x.note?tile("Anything else",esc(c.x.note)):"")+`</div>`;
+  return h+`</div>`;
 }
 function card(r,i){
   const [cls,word]=band(r), n=esc(r.c.n||"Unnamed"), c=r.c;
