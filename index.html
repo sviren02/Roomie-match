@@ -287,15 +287,19 @@ function demo(fn,a){
     if(row&&row.pin!==a.p_pin)return {error:"This roll number is already registered. Sign in with its passcode to edit it."};
     db[k]={pin:a.p_pin,wants:row?.wants||null,leave:row?.leave||false,declined:row?.declined||[],data:{...a.p_data,roll:k.slice(2),g:row?row.data.g:a.p_data.g}};
     // ticking "I already have a roommate" drops open requests to and from you
-    if(a.p_data.taken&&!(db["r:"+db[k].wants]?.wants===k.slice(2))){for(const v of Object.values(db))if(v.wants===k.slice(2))v.wants=null}
+    if(a.p_data.taken&&!(db["r:"+db[k].wants]?.wants===k.slice(2))){db[k].wants=null;for(const v of Object.values(db))if(v.wants===k.slice(2))v.wants=null}
     return keep();
   }
   if(!row||row.pin!==a.p_pin)return {error:"No entry for that roll number and passcode."};
   const me=k.slice(2), them=db["r:"+a.p_other];
   if(fn==="rm_match"){
     const mate=partnerOf(row)?db["r:"+row.wants]:null;
-    if(a.p_action==="cancel"){
-      if(!mate)return {error:"A request cannot be withdrawn."};
+    if(a.p_action==="withdraw"){
+      if(mate)return {error:"They have already accepted. You are now roomies."};
+      row.wants=null;
+    }
+    else if(a.p_action==="cancel"){
+      if(!mate)return {error:"You are not paired."};
       if(!db["r:"+row.wants]){row.wants=null}   // a made-up classmate agrees at once
       else{row.leave=true;if(mate.leave){row.wants=mate.wants=null;row.leave=mate.leave=false}}
     }
@@ -450,15 +454,15 @@ function band(r){
 // Buttons that change a match need a second press.
 const btn=(action,roll,label,primary)=>{const key=action+":"+roll;
   return `<button${primary?' class="primary"':""} data-act="${action}" data-roll="${esc(roll)}"${busy?" disabled":""}>${armed===key?"Press again to confirm":label}</button>`};
-// One request at a time: it cannot be withdrawn, and a decline cannot be asked again.
+// One request at a time. It can be withdrawn; after a decline you cannot ask that person again.
 function matchActions(roll,n){
   const open=links.wants;
   if(links.incoming.includes(roll))return `<span class="pill good">${n} picked you</span>`+
-    (open&&open!==roll?`${btn("decline",roll,"Decline")}<span class="mute">You already have a request out, so you cannot accept.</span>`
+    (open&&open!==roll?`${btn("decline",roll,"Decline")}<span class="mute">Withdraw your own request first to accept.</span>`
       :btn("pick",roll,"Accept",true)+btn("decline",roll,"Decline"));
-  if(open===roll)return `<span class="pill warn">Waiting for ${n} to accept</span>`;
+  if(open===roll)return `<span class="pill warn">Waiting for ${n} to accept</span>${btn("withdraw",roll,"Withdraw request")}`;
   if((links.declinedby||[]).includes(roll))return `<span class="pill bad">${n} declined your request</span>`;
-  if(open)return `<span class="mute">You cannot pick anyone else while your request is open.</span>`;
+  if(open)return `<span class="mute">Withdraw your open request to pick someone else.</span>`;
   return btn("pick",roll,`Pick ${n} as my roomie`,true);
 }
 function card(r,i){
@@ -497,7 +501,7 @@ function resView(){
   const list=ranked.filter(([r,i])=>i<5||links.incoming.includes(r.c.roll)||links.wants===r.c.roll);
   if(!list.length)return status()+`<div class="card"><h3>No one to rank yet</h3><p>Everyone has a roomie, or nobody else has submitted. Check again later.</p><p><button id="again">Refresh</button></p></div>`;
   const a=all[0], top=Math.min(all.length,5);
-  return status()+(asked?`<div class="card"><h3>${asked} roomie request${asked>1?"s":""} for you</h3><p>Accept or decline on the card below.</p></div>`:"")+`<h2>Top ${top>1?top+" matches":"match"}</h2><p class="mute">${a.breakers.length?"Everyone available has a dealbreaker clash with you.":a.score<70?"No strong match yet.":`Best match: <b>${esc(a.c.n)}</b>.`} ${all.length} still in the pool. Updates by itself. <button id="again">Refresh</button></p><p class="mute">Picking someone sends them a request. You leave the pool only if they accept. You can have one request at a time and cannot withdraw it: you can pick someone else only if they decline or pair with someone else.</p>`+list.map(([r,i])=>card(r,i)).join("")+tips;
+  return status()+(asked?`<div class="card"><h3>${asked} roomie request${asked>1?"s":""} for you</h3><p>Accept or decline on the card below.</p></div>`:"")+`<h2>Top ${top>1?top+" matches":"match"}</h2><p class="mute">${a.breakers.length?"Everyone available has a dealbreaker clash with you.":a.score<70?"No strong match yet.":`Best match: <b>${esc(a.c.n)}</b>.`} ${all.length} still in the pool. Updates by itself. <button id="again">Refresh</button></p><p class="mute">Picking someone sends them a request. You leave the pool only if they accept. You can have one request at a time. Withdraw it if you want to pick someone else.</p>`+list.map(([r,i])=>card(r,i)).join("")+tips;
 }
 function boardView(){
   const who=x=>`${esc(x.n)} - ${esc(x.roll)}`;

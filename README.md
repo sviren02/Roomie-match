@@ -23,7 +23,7 @@ Roomie-match is a web app for one class group choosing who to share a room with.
 1. **My details:** fill in **every field** and press Submit. The class code is `SPJ-023` and is filled in for you.
 2. **Note your passcode.** It is created for you: the first 3 letters of your name and 3 random digits, for example `pri482`.
 3. **Best match:** see your top 5, what you match on and what to talk about first.
-4. **Pick one person.** Talk to them first: the request cannot be withdrawn.
+4. **Pick one person.** If they do not reply, withdraw the request from Best match and pick someone else.
 5. **They respond.** They sign in, open Best match and press Accept or Decline. No email or message is sent, so tell them to check.
 6. **Roomies:** once accepted, you both leave the pool and appear as a pair.
 
@@ -34,9 +34,9 @@ You can sign in with your Roll No and passcode and edit your details as often as
 | Situation | What happens |
 |---|---|
 | You pick someone | A request is sent. You are both still in the pool |
-| You want to pick someone else while it is open | Not allowed |
-| You want to withdraw it | Not allowed |
-| You receive a request while yours is open | You can decline it, but not accept it |
+| You want to pick someone else while it is open | Withdraw it first |
+| They do not reply | Withdraw it from Best match. You are free to pick anyone who has not declined you |
+| You receive a request while yours is open | You can decline it. To accept it, withdraw yours first |
 | They accept | The pair locks and you both leave the pool. Other requests to either of you are dropped |
 | They decline | You can pick someone else, but cannot ask that person again. They can still pick you later |
 | They pair with someone else | Your request is dropped and you can pick again |
@@ -45,7 +45,7 @@ You can sign in with your Roll No and passcode and edit your details as often as
 
 - You can only pick someone of the same gender.
 - A dealbreaker clash is shown as a warning. It does not block a pairing.
-- **I already have a roommate** (under My details) takes you out of the pool and drops requests sent to you. A request you already sent stays open, so ticking the box does not let you pick again.
+- **I already have a roommate** (under My details) takes you out of the pool and drops open requests to and from you.
 
 ## Signing in and lockout
 
@@ -91,7 +91,6 @@ The score compares what people say about themselves. It helps you shortlist, but
 - The Roomies page is public. It shows names and Roll Nos of pairs, never answers or reasons.
 - Passcodes are stored hashed, but a generated passcode has only 1,000 possibilities for a given name. The lockout slows guessing and does not make it impossible.
 - Anyone who knows your Roll No can lock you out for 15 minutes by entering wrong passcodes.
-- A request that is never answered stays open until the organiser clears it.
 - Someone who bypasses the page and writes to the database directly can save a malformed entry that stops Best match loading for others. Delete that entry to recover.
 
 ## For the organiser
@@ -100,10 +99,6 @@ All of these are done in the Supabase dashboard of the project.
 
 - **See the data:** open **Table Editor**. `profiles` holds the entries and `settings` holds the class code.
 - **Forgotten passcode or wrong registration:** delete that row in `profiles`, and the person can submit again. This also releases anyone paired with them or waiting on them.
-- **Clear a request that is never answered** (SQL Editor, with the sender's Roll No):
-  ```sql
-  update public.profiles set wants = null where roll = '000';
-  ```
 - **End a lockout early:**
   ```sql
   update public.profiles set fails = 0, locked_until = null where roll = '000';

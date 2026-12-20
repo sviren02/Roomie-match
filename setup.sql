@@ -84,10 +84,10 @@ begin
     insert into profiles (roll, gender, pin_hash, data)
     values (k, g, crypt(p_pin, gen_salt('bf')), p_data || jsonb_build_object('roll', k, 'g', g));
   end if;
-  -- ticking "I already have a roommate" drops requests sent to you; your own request stays, so ticking cannot be used to pick again
+  -- ticking "I already have a roommate" drops open requests to and from you (a recorded pair stays)
   if coalesce(p_data->>'taken', '') = 'true'
      and not exists(select 1 from profiles a join profiles b on b.roll = a.wants and b.wants = a.roll where a.roll = k) then
-    update profiles set wants = null where wants = k;
+    update profiles set wants = null where roll = k or wants = k;
   end if;
   return jsonb_build_object('ok', true);
 end $$;
@@ -110,9 +110,9 @@ begin
                 where m.roll = k and o.roll <> k and o.gender = m.gender and not rm_is_locked(o.roll)), '[]'::jsonb));
 end $$;
 
--- Pick someone (sends a request; picking them back accepts), decline a request, or ask to undo
--- a pairing. One request at a time, it cannot be withdrawn, and nobody can ask again after being
--- declined. A pairing ends only once BOTH partners have asked.
+-- Pick someone (sends a request; picking them back accepts), withdraw your request, decline one,
+-- or ask to undo a pairing. One request at a time, and nobody can ask again after being declined.
+-- A pairing ends only once BOTH partners have asked.
 create function public.rm_match(p_roll text, p_pin text, p_other text, p_action text) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare k text := upper(trim(p_roll)); o text := trim(p_other); w text; err text;
@@ -121,9 +121,14 @@ begin
   err := rm_check(k, p_pin);
   if err is not null then return jsonb_build_object('error', err); end if;
   select b.roll into w from profiles a join profiles b on b.roll = a.wants and b.wants = a.roll where a.roll = k;
-  if p_action = 'cancel' then
+  if p_action = 'withdraw' then
+    if w is not null then
+      return jsonb_build_object('error', 'They have already accepted. You are now roomies.');
+    end if;
+    update profiles set wants = null where roll = k;
+  elsif p_action = 'cancel' then
     if w is null then
-      return jsonb_build_object('error', 'A request cannot be withdrawn.');
+      return jsonb_build_object('error', 'You are not paired.');
     else
       update profiles set leave_pair = true where roll = k;
       if (select leave_pair from profiles where roll = w) then
