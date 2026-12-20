@@ -44,12 +44,31 @@ begin
   return case when r.fails >= 4 then wait else 'No entry for that roll number and passcode.' end;
 end $$;
 
--- Out of the pool means: ticked "I already have a roommate", or two people who chose each other.
+-- Out of the pool means: ticked "I already have a roommate", two people who chose each other,
+-- or named as the roommate of someone who ticked it.
 create function public.rm_is_locked(p_roll text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists(select 1 from profiles p where p.roll = p_roll and (
     coalesce(p.data->>'taken', '') = 'true'
-    or exists(select 1 from profiles o where o.roll = p.wants and o.wants = p.roll)));
+    or exists(select 1 from profiles o where o.roll = p.wants and o.wants = p.roll)
+    or exists(select 1 from profiles t where t.roll <> p.roll and coalesce(t.data->>'taken', '') = 'true'
+              and t.data->'mate'->>'roll' = p.roll)));
+$$;
+
+-- Checks the roommate named by someone who ticked "I already have a roommate". Null means fine.
+create function public.rm_mate_error(p_roll text, p_gender text, p_data jsonb) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+    when coalesce(p_data->>'taken', '') <> 'true' then null
+    when length(trim(coalesce(p_data->'mate'->>'n', ''))) = 0
+         or coalesce(p_data->'mate'->>'roll', '') !~ '^[0-9]{3}$'
+         or p_data->'mate'->>'roll' = p_roll then 'Enter your roommate''s name and a different 3-digit Roll No.'
+    when exists(select 1 from profiles o where o.roll = p_data->'mate'->>'roll' and o.gender <> p_gender) then 'Rooms are same-gender.'
+    when exists(select 1 from profiles o where o.roll = p_data->'mate'->>'roll' and (
+           exists(select 1 from profiles w where w.roll = o.wants and w.wants = o.roll and w.roll <> p_roll)
+           or exists(select 1 from profiles t where t.roll <> p_roll and t.data->>'taken' = 'true' and t.data->'mate'->>'roll' = o.roll)))
+         then 'That person already has a roommate.'
+  end
 $$;
 
 -- Creates an entry (needs the class code) or updates your own (needs your passcode).
@@ -73,6 +92,8 @@ begin
       return jsonb_build_object('error', case when err like 'Too many%' then err
         else 'This roll number is already registered. Sign in with its passcode to edit it.' end);
     end if;
+    err := rm_mate_error(k, g, p_data);
+    if err is not null then return jsonb_build_object('error', err); end if;
     -- gender is fixed after the first submission
     update profiles set data = p_data || jsonb_build_object('roll', k, 'g', g), updated_at = now() where roll = k;
   else
@@ -82,6 +103,8 @@ begin
     g := p_data->>'g';
     if g is null or g not in ('M','F') then return jsonb_build_object('error', 'Choose your gender.'); end if;
     if length(coalesce(p_pin, '')) < 6 then return jsonb_build_object('error', 'Use a passcode of 6 or more characters.'); end if;
+    err := rm_mate_error(k, g, p_data);
+    if err is not null then return jsonb_build_object('error', err); end if;
     insert into profiles (roll, gender, pin_hash, passcode, data)
     values (k, g, crypt(p_pin, gen_salt('bf')), p_pin, p_data || jsonb_build_object('roll', k, 'g', g));
   end if;
@@ -107,6 +130,8 @@ begin
                 from profiles m join profiles o on o.roll = m.wants and o.wants = m.roll where m.roll = k),
     'incoming', coalesce((select jsonb_agg(roll) from profiles where wants = k and not rm_is_locked(roll)), '[]'::jsonb),
     'declinedby', coalesce((select jsonb_agg(roll) from profiles where k = any(declined)), '[]'::jsonb),
+    'claimedby', coalesce((select jsonb_agg(jsonb_build_object('n', t.data->>'n', 'roll', t.roll)) from profiles t
+                where t.roll <> k and coalesce(t.data->>'taken', '') = 'true' and t.data->'mate'->>'roll' = k), '[]'::jsonb),
     'pool',    coalesce((select jsonb_agg(o.data) from profiles o, profiles m
                 where m.roll = k and o.roll <> k and o.gender = m.gender and not rm_is_locked(o.roll)), '[]'::jsonb));
 end $$;
@@ -136,6 +161,9 @@ begin
         update profiles set wants = null, leave_pair = false where roll in (k, w);
       end if;
     end if;
+  elsif p_action = 'deny' then              -- "that is not right": undo someone's claim that you are their roommate
+    update profiles set data = data - 'taken' - 'mate'
+    where roll = o and coalesce(data->>'taken', '') = 'true' and data->'mate'->>'roll' = k;
   elsif p_action = 'stay' then              -- take back your request to undo
     update profiles set leave_pair = false where roll = k;
   elsif p_action = 'decline' then
@@ -178,19 +206,33 @@ end $$;
 create trigger profiles_forget after delete on public.profiles
   for each row execute function public.rm_forget();
 
--- The public Roomies page: names and roll numbers of each pair. No answers or reasons.
+-- The public Roomies page: names, roll numbers and gender of each pair. No answers or reasons.
+-- Pairs come from two people who chose each other, or from someone who named their roommate; each pair shows once.
 create function public.rm_board() returns jsonb
 language sql stable security definer set search_path = public as $$
+  with raw as (
+    select a.roll ar, a.gender g, b.roll br
+      from profiles a join profiles b on b.roll = a.wants and b.wants = a.roll where a.roll < b.roll
+    union
+    select a.roll, a.gender, a.data->'mate'->>'roll' from profiles a
+      where a.data->>'taken' = 'true' and a.data->'mate'->>'roll' ~ '^[0-9]{3}$'
+    union
+    select a.roll, a.gender, null::text from profiles a
+      where a.data->>'taken' = 'true' and coalesce(a.data->'mate'->>'roll', '') !~ '^[0-9]{3}$'
+  ), one as (
+    select distinct on (least(ar, coalesce(br, ar)), greatest(ar, coalesce(br, ar))) ar, g, br from raw
+    order by least(ar, coalesce(br, ar)), greatest(ar, coalesce(br, ar)), ar
+  )
   select coalesce(jsonb_agg(jsonb_build_object(
-           'n', a.data->>'n', 'roll', a.roll,
-           'mate', case when b.roll is not null then jsonb_build_object('n', b.data->>'n', 'roll', b.roll) end)
-         order by a.roll), '[]'::jsonb)
-  from profiles a
-  left join profiles b on b.roll = a.wants and b.wants = a.roll
-  where a.roll < b.roll                                   -- each pair once
-     or (b.roll is null and a.data->>'taken' = 'true');   -- has a roomie, not recorded here
+           'n', coalesce(a.data->>'n', ''), 'roll', one.ar, 'g', one.g,
+           'mate', case when one.br is not null then jsonb_build_object(
+                     'n', coalesce((select p.data->>'n' from profiles p where p.roll = one.br), a.data->'mate'->>'n', ''),
+                     'roll', one.br) end)
+         order by one.ar), '[]'::jsonb)
+  from one join profiles a on a.roll = one.ar;
 $$;
 
+revoke execute on function public.rm_mate_error(text,text,jsonb) from public, anon, authenticated;
 revoke execute on function public.rm_forget() from public, anon, authenticated;
 revoke execute on function public.rm_check(text,text) from public, anon, authenticated;
 revoke execute on function public.rm_is_locked(text) from public, anon, authenticated;

@@ -20,12 +20,12 @@ Roomie-match is a web app for one class group choosing who to share a room with.
 
 ## How to use it
 
-1. **My details:** fill in **every field** and press Submit. The class code is `SPJ-023` and is filled in for you.
+1. **My details:** fill in **every field** and press Submit. The class code is `SPJ-023` and is filled in for you. If you already have a roommate, tick **I already have a roommate** instead and skip the questions: you give your name, gender, division and Roll No, plus your roommate's name and Roll No.
 2. **Note your passcode.** It is created for you: the first 3 letters of your name and 3 random digits, for example `pri482`.
 3. **Best match:** see your top 5, what you match on and what to talk about first.
 4. **Pick one person.** If they do not reply, withdraw the request from Best match and pick someone else.
 5. **They respond.** They sign in, open Best match and press Accept or Decline. No email or message is sent, so tell them to check.
-6. **Roomies:** once accepted, you both leave the pool and appear as a pair.
+6. **Roomies:** once accepted, you both leave the pool and appear as a pair, in the Boys or Girls section.
 
 You can sign in with your Roll No and passcode and edit your details as often as you like.
 
@@ -45,7 +45,9 @@ You can sign in with your Roll No and passcode and edit your details as often as
 
 - You can only pick someone of the same gender.
 - A dealbreaker clash is shown as a warning. It does not block a pairing.
-- **I already have a roommate** (under My details) takes you out of the pool and drops open requests to and from you.
+- **I already have a roommate** (under My details) takes you out of the pool and drops open requests to and from you. The pair then shows on the Roomies page.
+  - If your roommate has an entry too, they are taken out of the pool as well. They can confirm by ticking the same box and naming you, or press **That is not right** on Best match, which cancels your claim.
+  - Your roommate must be of the same gender and cannot already have a roommate.
 
 ## Signing in and lockout
 
@@ -65,8 +67,9 @@ You can sign in with your Roll No and passcode and edit your details as often as
 | Habits | Whether you smoke or vape, where you do it, drinking |
 | Living together | Handling disagreements, splitting expenses |
 | Preferences | Division (A, B or C) and hometown |
+| About you | Hobbies, how you spend free time, plans during the MBA, main plan after the MBA, sports leagues and teams (these earn common-ground points) |
 
-The form also asks about your age, languages, background before the MBA, work experience in years, the companies you have worked at (free text, so you can list several), hobbies, free time, plans during and after the MBA, favourite sports leagues (as many as you follow, with a team for each) and a fun fact. These help start a conversation and **never change the score**.
+The form also asks for your age, languages, background before the MBA, work experience in years, the companies you have worked at (free text, so you can list several) and a fun fact. These help start a conversation and **do not change the score**.
 
 ## How matching works
 
@@ -76,6 +79,18 @@ The form also asks about your age, languages, background before the MBA, work ex
 - For the others, answers closer to yours score higher.
 - Fit is checked in both directions: how well they suit you, and how well you suit them. The score is 70% the average of the two and 30% the lower one, so a one-sided match does not look better than it is.
 - A clash on a dealbreaker flags the person and ranks them below everyone without one.
+- **Common ground makes up 30% of the score, and lifestyle fit the other 70%.** You earn points for everything you share:
+
+| Shared | Points each |
+|---|---|
+| A hobby | 2 |
+| A way of spending free time | 2 |
+| A plan during the MBA | 2 |
+| A sports league | 2 |
+| The same team in that league | 3 more |
+| The same main plan after the MBA | 3 |
+
+  12 points fills the common-ground bar, so more than that earns nothing extra. Each card lists exactly what you share and the points it earned. If either person has not filled in this section, only lifestyle fit counts.
 
 | Score | Meaning |
 |---|---|
@@ -90,7 +105,8 @@ The score compares what people say about themselves. It helps you shortlist, but
 **Share the link with your class group only.** The class code is written in this repository and in the page, so it does not keep anyone out.
 
 - Anyone who registers can see the details of everyone of the gender they chose. Gender and Roll No are not verified.
-- The Roomies page is public. It shows names and Roll Nos of pairs, never answers or reasons.
+- The Roomies page is public. It lists pairs in a Boys section and a Girls section, with names and Roll Nos only, never answers or reasons.
+- The roommate you name is not verified. They can reject the claim, and the organiser can delete an entry that is wrong.
 - **The organiser can read every passcode** in the database, to help students who lose theirs. No page or public function returns it.
 - A generated passcode has only 1,000 possibilities for a given name. The lockout slows guessing and does not make it impossible.
 - Anyone who knows your Roll No can lock you out for 15 minutes by entering wrong passcodes.

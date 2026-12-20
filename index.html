@@ -114,7 +114,7 @@ const Q=[
 ["conflict","Living together","Handling disagreements","When something bothers you, you...",["Say it right away","Raise it after cooling off","Tend to stay silent"],"s",2,"Hold a 15-minute check-in once a month."],
 ["money","Living together","Shared expenses","How do you like to split shared costs?",["Exact to the rupee","Roughly even","Relaxed, take turns"],"s",1,"Track shared spends in one app and settle monthly."]
 ];
-// Trivia is for conversation only and never changes the score. [key, label, options]; multi-pick then single-pick.
+// About you: counts towards the score as common ground. [key, label, options]; multi-pick then single-pick.
 const MANY=[
 ["hob","Hobbies",["Gym or fitness","Playing sports","Reading","Music","Gaming","Cooking","Photography","Art and design","Dance or theatre","Trekking and travel","Writing","Board games and quizzes","Yoga or meditation","Running or cycling","Singing or playing an instrument","Films and film-making","Coding and tech tinkering","Investing and markets","Fashion and styling","Gardening or plants","Volunteering","Public speaking and debate","Anime and comics","Stand-up and improv","Collecting"],"What you would happily do on a free weekend. Pick as many as you like."],
 ["free","How you spend free time",["Sleeping and resting","Movies and series","Going out with friends","Calls with family or partner","Exploring the city and food","Playing or watching sport","Side projects","Time alone","Scrolling and short videos","Podcasts and audiobooks","Cafe hopping","Late-night chai and long talks","Parties and nightlife","Weekend trips out of town","Going home on weekends","Cooking or ordering in together","Online gaming with friends","Shopping","Religious or spiritual practice","Catching up on news"],"This shows when the room is likely to be busy, noisy or empty."],
@@ -144,7 +144,7 @@ const norm=s=>s.toLowerCase().replace(/^\s*(division|div\b\.?)/,"").replace(/[^a
 const wt=(q,p)=>(q===DIV&&p.dp===2)||(q===TOWN&&p.tp!==0)?0:WV[p.w[q[0]]];
 const WHY=`This is about what you want in a roommate, not how much the habit matters in your own life.<br><b>Don't care:</b> not counted in the score.<br><b>Nice to have:</b> counts a little.<br><b>Very important:</b> counts 3 times as much as Nice to have.<br><b>Dealbreaker:</b> counts 5 times as much, and a clash flags the person and ranks them below everyone without one.<br>A clash means the other person goes past the most you accept or, where there is no such question, your answers are two or more steps apart. For Division and Hometown, it means your preference is not met.`;
 const WL=["Don't care","Nice to have","Very important","Dealbreaker"], WV=[0,1,3,5], KEY="roommate-match-v1";
-const blank=()=>({n:"",g:"",div:"",roll:"",age:"",town:"",lang:"",work:"",dp:0,tp:2,a:{},t:{},x:{hob:[],free:[],during:[],leagues:[],teams:{},note:""},w:Object.fromEntries(ALL.map(q=>[q[0],q[6]]))});
+const blank=()=>({n:"",g:"",div:"",roll:"",age:"",town:"",lang:"",work:"",dp:0,tp:2,mate:{n:"",roll:""},a:{},t:{},x:{hob:[],free:[],during:[],leagues:[],teams:{},note:""},w:Object.fromEntries(ALL.map(q=>[q[0],q[6]]))});
 
 // Keeps only known keys and in-range numbers, so a pasted code cannot inject anything.
 function clean(o){
@@ -157,6 +157,7 @@ function clean(o){
   if(o.tp===0)p.tp=0;
   if([0,1,2,3].includes(o.w?.town))p.w.town=o.w.town;
   if(o.taken===true)p.taken=true;
+  p.mate={n:String(o.mate?.n||"").slice(0,40),roll:/^\d{3}$/.test(String(o.mate?.roll||""))?String(o.mate.roll):""};
   if([0,1,2,3].includes(o.w?.div))p.w.div=o.w.div;
   for(const q of Q){const id=q[0],len=q[4].length,ok=(v,m)=>Number.isInteger(v)&&v>=0&&v<m;
     if(ok(o.a?.[id],len))p.a[id]=o.a[id];
@@ -194,6 +195,22 @@ function fit(q,a,b){
   if(a.t[id]==null||b.a[id]==null)return null;
   const over=b.a[id]-a.t[id]; return {s:over<=0?1:Math.max(0,1-over*0.6),broken:over>0};
 }
+// Common ground: points for every hobby, free-time habit, MBA plan, league and team you share.
+// 12 points fills the bar, and common ground makes up 30% of the score.
+const IPTS={hob:2,free:2,during:2,league:2,team:3,post:3}, ICAP=12, ISHARE=0.3;
+const same=s=>String(s||"").trim().toLowerCase();
+function common(me,c){
+  const items=[]; let pts=0;
+  const add=(label,p)=>{items.push({label,pts:p});pts+=p};
+  for(const [k,,l] of MANY)for(const v of me.x[k])if(c.x[k].includes(v))add(l[v],IPTS[k]);
+  for(const l of me.x.leagues)if(l!==NOSPORT&&c.x.leagues.includes(l)){
+    add(LEAGUES[l],IPTS.league);
+    if(same(me.x.teams[l])&&same(me.x.teams[l])===same(c.x.teams[l]))add(me.x.teams[l].trim()+" fans",IPTS.team);
+  }
+  for(const [k,,l] of ONE)if(me.x[k]!=null&&me.x[k]===c.x[k])add("Both plan: "+l[me.x[k]],IPTS.post);
+  const had=a=>a.x.hob.length+a.x.free.length+a.x.during.length+a.x.leagues.length>0;
+  return {pts,items:items.sort((a,b)=>b.pts-a.pts),fit:had(me)&&had(c)?Math.min(1,pts/ICAP):null};
+}
 function match(me,c){
   const side=[[0,0],[0,0]], items=[], breakers=[]; let have=0,need=0;
   for(const q of ALL){
@@ -205,8 +222,9 @@ function match(me,c){
     items.push({q,s:Math.min(...got.map(x=>x.s)),w:Math.max(...w)});
   }
   const d=side.map(x=>x[1]?x[0]/x[1]:null), v=d.filter(x=>x!=null);
-  const score=v.length?Math.round(100*(0.7*v.reduce((a,b)=>a+b)/v.length+0.3*Math.min(...v))):null;
-  return {c,score,mine:d[0],theirs:d[1],breakers,cover:need?Math.round(100*have/need):0,
+  const base=v.length?0.7*v.reduce((a,b)=>a+b)/v.length+0.3*Math.min(...v):null, com=common(me,c);
+  const score=base==null?null:Math.round(100*(com.fit==null?base:(1-ISHARE)*base+ISHARE*com.fit));
+  return {c,score,common:com,mine:d[0],theirs:d[1],breakers,cover:need?Math.round(100*have/need):0,
     good:items.filter(i=>i.s>=0.85&&i.w>0).sort((a,b)=>b.w-a.w||b.s-a.s),
     bad:items.filter(i=>i.s<0.75&&i.w>0).sort((a,b)=>b.w*(1-b.s)-a.w*(1-a.s)),
     unknown:ALL.filter(q=>wt(q,me)>=3&&!fit(q,me,c))};
@@ -233,7 +251,7 @@ const opts=(list,val,ph)=>`<option value="">${ph}</option>`+list.map((o,i)=>`<op
 const teamBoxes=x=>x.leagues.filter(l=>l!==NOSPORT).map(l=>`<label>${LEAGUES[l]} team<input id="x-team-${l}" data-team="${l}" list="teams-${l}" maxlength="40" value="${esc(x.teams[l]||"")}" placeholder="Pick or type a team"><datalist id="teams-${l}">${(TEAMS[l]||[]).map(t=>`<option value="${t}">`).join("")}</datalist></label>`).join("");
 function trivia(p){
   const x=p.x, pick=([k,label,l])=>`<label>${label}<select id="x-${k}" data-one="${k}">${opts(l,x[k],"Choose")}</select></label>`;
-  return `<h2>About you, just for fun</h2><p class="mute">This never changes the score. It shows common ground and gives you things to talk about.</p><div class="card">`+
+  return `<h2>About you</h2><p class="mute">This counts towards your match score. Each hobby, free-time habit or MBA plan you share earns 2 points, a shared sports league 2 more, the same team 3 more, and the same main plan after the MBA 3. Common ground makes up 30% of the score.</p><div class="card">`+
   MANY.map(([k,label,l,hint])=>`<fieldset class="q"><legend>${label}</legend><p class="mute">${hint}</p><div class="chips">${l.map((o,i)=>`<label><input type="checkbox" id="x-${k}-${i}" data-many="${k}" value="${i}"${x[k].includes(i)?" checked":""}>${o}</label>`).join("")}</div></fieldset>`).join("")+
   `<fieldset class="q"><legend>Favourite sports leagues</legend><p class="mute">Pick every league you follow, then name your team for each.</p><div class="chips">${LEAGUES.map((o,i)=>`<label><input type="checkbox" id="x-league-${i}" data-league="${i}" value="${i}"${x.leagues.includes(i)?" checked":""}>${o}</label>`).join("")}</div><div class="fields" id="team-boxes">${teamBoxes(x)}</div></fieldset>`+
   `<div class="q"><div class="fields">${ONE.map(pick).join("")}</div>
@@ -244,15 +262,18 @@ const meaning=id=>{const q=ALL.find(x=>x[0]===id);
     q[5]==="n"?"How much you care that your roommate chooses the same.":"How much you care that your roommate's answer is close to yours."};
 const weight=(p,id)=>`<div class="f"><span class="fh"><label for="w-${id}">How important is this in a roommate?</label><button type="button" class="info" aria-label="What the levels mean" aria-describedby="tip-${id}">i</button><span class="tip" role="tooltip" id="tip-${id}">${WHY}</span></span><select id="w-${id}" data-k="w" data-q="${id}">${WL.map((x,i)=>`<option value="${i}"${p.w[id]===i?" selected":""}>${x}</option>`).join("")}</select><span class="mute">${meaning(id)}</span></div>`;
 const townPick=p=>!p.town?"":TOWNS.includes(p.town)?p.town:"Other";
+const takenBox=p=>`<p><label><input type="checkbox" id="f-taken"${p.taken?" checked":""}> I already have a roommate, so skip the questions</label></p>`+(p.taken?`<div class="fields"><label>My roommate's name<input id="f-mate-n" value="${esc(p.mate.n)}" maxlength="40" autocomplete="off"></label><label>My roommate's Roll No (3 digits)<input id="f-mate-roll" value="${esc(p.mate.roll)}" inputmode="numeric" maxlength="3" autocomplete="off"></label></div><p class="mute">You leave the pool, and the Roomies page shows you both together with only your names and Roll Nos. Your roommate is taken out of the pool too.</p>`:"");
 function form(){
   const p=P; let g="", h="";
   h+=`<h2>Your details</h2><div class="card"><div class="fields">
   <label>Name<input id="f-name" value="${esc(p.n)}" maxlength="40" autocomplete="off"></label>
   <label>Gender (rooms are same-gender)<select id="f-g"${session?" disabled":""}><option value="">Choose</option><option value="M"${p.g==="M"?" selected":""}>Male</option><option value="F"${p.g==="F"?" selected":""}>Female</option></select></label></div>
-  <div class="fields">${INFO.map(([k,label,ph,max])=>k==="town"?`<label>${label}<select id="f-town"><option value="">Choose</option>${TOWNS.map(v=>`<option${townPick(p)===v?" selected":""}>${v}</option>`).join("")}</select></label><label id="town-box"${townPick(p)==="Other"?"":" hidden"}>Which town or city?<input id="f-town-other" value="${p.town==="Other"?"":esc(p.town)}" maxlength="40" autocomplete="off"></label>`:k==="div"?`<label>${label}<select id="d-div" data-info="div"><option value="">Choose</option>${["A","B","C"].map(v=>`<option${p.div===v?" selected":""}>${v}</option>`).join("")}</select></label>`:`<label>${label}<input id="d-${k}" data-info="${k}"${k==="roll"&&session?" disabled":""} value="${esc(p[k])}" placeholder="${ph}" maxlength="${max}"${k==="age"||k==="roll"?' inputmode="numeric"':""} autocomplete="off"></label>`).join("")}</div>
-  <div class="fields"><label>Division I want in a roommate<select id="f-dp">${DP.map((x,i)=>`<option value="${i}"${p.dp===i?" selected":""}>${x}</option>`).join("")}</select></label>${weight(p,"div")}</div>
+  <div class="fields">${INFO.filter(([k])=>!p.taken||k==="div"||k==="roll").map(([k,label,ph,max])=>k==="town"?`<label>${label}<select id="f-town"><option value="">Choose</option>${TOWNS.map(v=>`<option${townPick(p)===v?" selected":""}>${v}</option>`).join("")}</select></label><label id="town-box"${townPick(p)==="Other"?"":" hidden"}>Which town or city?<input id="f-town-other" value="${p.town==="Other"?"":esc(p.town)}" maxlength="40" autocomplete="off"></label>`:k==="div"?`<label>${label}<select id="d-div" data-info="div"><option value="">Choose</option>${["A","B","C"].map(v=>`<option${p.div===v?" selected":""}>${v}</option>`).join("")}</select></label>`:`<label>${label}<input id="d-${k}" data-info="${k}"${k==="roll"&&session?" disabled":""} value="${esc(p[k])}" placeholder="${ph}" maxlength="${max}"${k==="age"||k==="roll"?' inputmode="numeric"':""} autocomplete="off"></label>`).join("")}</div>
+  ${takenBox(p)}
+  ${p.taken?"":`<div class="fields"><label>Division I want in a roommate<select id="f-dp">${DP.map((x,i)=>`<option value="${i}"${p.dp===i?" selected":""}>${x}</option>`).join("")}</select></label>${weight(p,"div")}</div>
   <div class="fields"><label>Hometown I want in a roommate<select id="f-tp">${TP.map(([v,x])=>`<option value="${v}"${p.tp===v?" selected":""}>${x}</option>`).join("")}</select></label>${weight(p,"town")}</div>
-  <p class="mute">Answer how you really live, not how you would like to. "Dealbreaker" means you would rather not share if this clashes.</p></div>`;
+  <p class="mute">Answer how you really live, not how you would like to. "Dealbreaker" means you would rather not share if this clashes.</p>`}</div>`;
+  if(p.taken)return h;
   for(const q of Q){
     const [id,group,label,text,o,type]=q;
     if(group!==g){h+=(g?"</div>":"")+`<h2>${group}</h2><div class="card">`;g=group}
@@ -282,18 +303,22 @@ function demo(fn,a){
   const db=read("localStorage","rm-demo",{}), all=[...samples("M"),...samples("F")];
   const sample=r=>all.find(s=>s.roll===r);
   const partnerOf=v=>!v?.wants?null:sample(v.wants)||(db["r:"+v.wants]?.wants===v.data.roll?db["r:"+v.wants].data:null);
-  const locked=v=>!!(v.data.taken||partnerOf(v));
+  const claimers=r=>Object.values(db).filter(x=>x.data.taken&&x.data.mate?.roll===r&&x.data.roll!==r);
+  const locked=v=>!!(v.data.taken||partnerOf(v)||claimers(v.data.roll).length);
   if(fn==="rm_board"){
-    const who=d=>({n:d.n,roll:d.roll}), pairs=[], seen=new Set();
+    const who=d=>({n:d.n,roll:d.roll,g:d.g}), pairs=[], seen=new Set();
     const add=(d,m)=>{if(seen.has(d.roll))return;seen.add(d.roll);if(m)seen.add(m.roll);pairs.push({...who(d),mate:m?who(m):null})};
     for(const v of Object.values(db)){const m=partnerOf(v);if(m)add(v.data,m)}
-    for(const v of Object.values(db))if(v.data.taken)add(v.data);
+    for(const v of Object.values(db))if(v.data.taken){const m=v.data.mate;add(v.data,m?.roll?{n:db["r:"+m.roll]?.data.n||m.n,roll:m.roll,g:v.data.g}:null)}
     for(const g of ["M","F"]){const s=samples(g);add(s[6],s[7])}
     return pairs.sort((x,y)=>x.roll.localeCompare(y.roll));
   }
   const k="r:"+a.p_roll.trim(), row=db[k], keep=()=>{write("localStorage","rm-demo",db);return {ok:true}};
   if(fn==="rm_submit"){
     if(row&&row.pin!==a.p_pin)return {error:"This roll number is already registered. Sign in with its passcode to edit it."};
+    if(a.p_data.taken){const m=a.p_data.mate||{};
+      if(!m.n||!/^\d{3}$/.test(m.roll||"")||m.roll===k.slice(2))return {error:"Enter your roommate's name and a different 3-digit Roll No."};
+      if(db["r:"+m.roll]&&db["r:"+m.roll].data.g!==(row?row.data.g:a.p_data.g))return {error:"Rooms are same-gender."}}
     db[k]={pin:a.p_pin,wants:row?.wants||null,leave:row?.leave||false,declined:row?.declined||[],data:{...a.p_data,roll:k.slice(2),g:row?row.data.g:a.p_data.g}};
     // ticking "I already have a roommate" drops open requests to and from you
     if(a.p_data.taken&&!(db["r:"+db[k].wants]?.wants===k.slice(2))){db[k].wants=null;for(const v of Object.values(db))if(v.wants===k.slice(2))v.wants=null}
@@ -313,6 +338,7 @@ function demo(fn,a){
       else{row.leave=true;if(mate.leave){row.wants=mate.wants=null;row.leave=mate.leave=false}}
     }
     else if(a.p_action==="stay")row.leave=false;
+    else if(a.p_action==="deny"){if(them?.data.taken&&them.data.mate?.roll===me){delete them.data.taken;them.data.mate={n:"",roll:""}}}
     else if(a.p_action==="decline"){if(them?.wants===me&&!locked(row)){them.wants=null;row.declined=[...(row.declined||[]),a.p_other]}}
     else{
       const t=them?.data||sample(a.p_other);
@@ -327,6 +353,7 @@ function demo(fn,a){
   const others=Object.entries(db).filter(([x,v])=>x!==k&&v.data.g===row.data.g&&!locked(v)).map(([,v])=>v.data);
   const p=partnerOf(row);
   return {me:row.data,wants:row.wants,
+    claimedby:claimers(me).map(x=>({n:x.data.n,roll:x.data.roll})),
     declinedby:Object.values(db).filter(v=>v.declined?.includes(me)).map(v=>v.data.roll),partner:p&&{n:p.n,roll:p.roll,asked:!!row.leave,theirs:!!db["r:"+p.roll]?.leave},
     incoming:Object.values(db).filter(v=>v.wants===me&&!locked(v)).map(v=>v.data.roll),
     pool:[...others,...samples(row.data.g).filter(s=>!s.taken&&s.roll!==row.wants)]};
@@ -341,7 +368,7 @@ function samples(g){
 function take(r){
   seen=JSON.stringify(r);
   pool=r.pool.map(clean);mine=clean(r.me);
-  links={wants:r.wants||null,partner:r.partner||null,incoming:r.incoming||[],declinedby:r.declinedby||[]};
+  links={wants:r.wants||null,partner:r.partner||null,incoming:r.incoming||[],declinedby:r.declinedby||[],claimedby:r.claimedby||[]};
 }
 // Five wrong passcodes lock a Roll No. Whoever is signed in to it is signed out.
 let alarm="";
@@ -385,7 +412,12 @@ const submit=()=>run(async()=>{
   if(!P.g)return "Choose your gender.";
   if(!/^\d{3}$/.test(roll))return "Enter your Roll No as 3 digits, for example 027.";
   if(!P.div)return "Choose your division.";
-  const gaps=missing(P);
+  if(P.taken){
+    if(!P.mate.n.trim())return "Enter your roommate's name.";
+    if(!/^\d{3}$/.test(P.mate.roll))return "Enter your roommate's Roll No as 3 digits.";
+    if(P.mate.roll===roll)return "Your roommate's Roll No must be different from yours.";
+  }
+  const gaps=P.taken?[]:missing(P);
   if(gaps.length)return `Fill in every field before submitting. Still empty: ${gaps.slice(0,5).join(", ")}${gaps.length>5?` and ${gaps.length-5} more`:""}.`;
   const pin=session?session.pin:makePass(P.n);
   const r=await api("rm_submit",{p_roll:roll,p_pin:pin,p_class:CLASS_CODE,p_data:P});
@@ -408,7 +440,7 @@ const act=(action,other)=>run(async()=>{
   if(action==="rejoin"){
     // unticks "I already have a roommate" on the saved entry, leaving other edits alone
     r=await api("rm_load",who);
-    if(!r.error){const d=clean(r.me);delete d.taken;r=await api("rm_submit",{...who,p_class:"",p_data:d})}
+    if(!r.error){const d=clean(r.me);delete d.taken;d.mate={n:"",roll:""};r=await api("rm_submit",{...who,p_class:"",p_data:d})}
     if(!r.error){delete P.taken;save()}
   }else r=await api("rm_match",{...who,p_other:other,p_action:action});
   const err=await load(session.roll,session.pin);
@@ -452,8 +484,7 @@ function meView(){
   const end=`<h2>${session?"Save your changes":"Submit"}</h2><div class="card">
   ${session?"":`<p class="mute">Your passcode is created for you when you submit: the first 3 letters of your name and 3 random digits. The organiser can look it up if you lose it.</p>`}
   <p class="mute">Class code: <b>${CLASS_CODE}</b> (filled in for you)</p>
-  <p><label><input type="checkbox" id="f-taken"${P.taken?" checked":""}> I already have a roommate (lock me and take me out of the pool)</label></p>
-  <p class="mute">Classmates of your gender who sign up can see what you enter here. Once you have a roomie, both names and Roll Nos show on the Roomies page, which anyone with the link can see. Your answers and reasons never show there. You have answered ${answered(P)} of ${Q.length} questions.</p>
+  <p class="mute">Classmates of your gender who sign up can see what you enter here. Once you have a roomie, both names and Roll Nos show on the Roomies page, which anyone with the link can see. Your answers and reasons never show there. ${P.taken?"":`You have answered ${answered(P)} of ${Q.length} questions.`}</p>
   ${status()}<p><button class="primary" id="send"${busy?" disabled":""}>${busy?"Saving...":session?"Update my details":"Submit my details"}</button></p></div>`;
   return top+form()+end;
 }
@@ -479,17 +510,12 @@ function matchActions(roll,n){
 function card(r,i){
   const [cls,word]=band(r), n=esc(r.c.n||"Unnamed"), c=r.c;
   const list=x=>x.map(y=>y.q[2].toLowerCase()).join(", ");
-  const shared=[...MANY.flatMap(([k,,l])=>mine.x[k].filter(v=>c.x[k].includes(v)).map(v=>l[v])),
-    ...ONE.filter(([k])=>c.x[k]!=null&&mine.x[k]===c.x[k]).map(([k,,l])=>l[c.x[k]])];
-  // shared leagues come first, with the team when you both back the same one
-  const same=s=>String(s||"").trim().toLowerCase();
-  shared.unshift(...mine.x.leagues.filter(l=>l!==NOSPORT&&c.x.leagues.includes(l)).map(l=>
-    c.x.teams[l]&&same(c.x.teams[l])===same(mine.x.teams[l])?`${c.x.teams[l]} (${LEAGUES[l]})`:LEAGUES[l]));
+  const cm=r.common, shown=cm.items.slice(0,8);
   return `<div class="card"><div class="row"><span class="av c${i%6}" aria-hidden="true">${esc(Array.from(c.n.replace(/^Example: /,"")||"?")[0].toUpperCase())}</span><div style="flex:1;min-width:0"><h3>#${i+1} ${n}</h3><span class="pill ${cls}">${word}</span><p class="mute">${who(c)}</p></div><div class="score">${r.score??"–"}<span class="mute">/100</span></div></div>
   <div class="bar"><i style="width:${r.score||0}%"></i></div>
-  <p class="mute">They suit you: ${pct(r.mine)} · You suit them: ${pct(r.theirs)}${r.cover<70?" · Few answers, treat with caution":""}</p>
+  <p class="mute">Lifestyle: they suit you ${pct(r.mine)} · you suit them ${pct(r.theirs)} · Common ground: ${cm.fit==null?"not scored":Math.round(cm.fit*100)+"%"}${r.cover<70?" · Few answers, treat with caution":""}</p>
   ${r.breakers.length?`<p class="bad"><b>Dealbreaker:</b> ${[...new Set(r.breakers.map(b=>b.q[2].toLowerCase()))].join(", ")}.</p>`:""}
-  <ul class="chat yes"><li>${r.good.length?`<b>Matches on</b> ${list(r.good.slice(0,4))}.`:"No clear strengths yet."}</li>${shared.length?`<li><b>You both like</b> ${esc(shared.slice(0,6).join(", "))}.</li>`:""}</ul>
+  <ul class="chat yes"><li>${r.good.length?`<b>Matches on</b> ${list(r.good.slice(0,4))}.`:"No clear strengths yet."}</li><li><b>Common ground: ${cm.pts} point${cm.pts===1?"":"s"}.</b> ${shown.length?esc(shown.map(i=>`${i.label} (+${i.pts})`).join(", "))+(cm.items.length>8?`, and ${cm.items.length-8} more`:""):"Nothing in common yet."}</li></ul>
   <ul class="chat no"><li>${r.bad.length?`<b>Talk about</b> ${list(r.bad.slice(0,3))}.<span class="mute">${r.bad[0].q[7]}</span>`:"No notable friction."}</li></ul>
   <p class="row">${matchActions(c.roll,n)}</p></div>`;
 }
@@ -505,7 +531,8 @@ function resView(){
   if(!session)return `<div class="card"><h3>Submit your details first</h3><p>Your top 5 appears here once you have submitted, or signed in.</p></div>`;
   if(busy||!pool)return `<div class="card">${busy?"Loading the latest entries...":""}${status()}<p><button id="again">Try again</button></p></div>`;
   if(links.partner)return status()+`<div class="card"><h3>\u{1F512} You and ${esc(links.partner.n)} are roomies</h3><p>Roll No ${esc(links.partner.roll)}. You are both out of the pool. The Roomies page shows your names together, never the reasons.</p>${undoPair(links.partner)}</div>`+tips;
-  if(mine.taken)return status()+`<div class="card"><h3>\u{1F512} You are marked as having a roommate</h3><p>${btn("rejoin",session.roll,"Undo and rejoin the pool")}</p></div>`;
+  if(mine.taken){const m=mine.mate;return status()+`<div class="card"><h3>\u{1F512} You${m.n?` and ${esc(m.n)}`:""} are roomies</h3><p>${m.roll?`Roll No ${esc(m.roll)}. `:""}You said you already have a roommate, so you are out of the pool.</p><p>${btn("rejoin",session.roll,"Undo and rejoin the pool")}</p></div>`}
+  if((links.claimedby||[]).length){const c=links.claimedby[0];return status()+`<div class="card"><h3>\u{1F512} ${esc(c.n)} - ${esc(c.roll)} says you are roomies</h3><p>You are out of the pool. If that is right, tick <b>I already have a roommate</b> under My details and enter their name and Roll No. If it is not right, say so here.</p><p>${btn("deny",c.roll,"That is not right")}</p></div>`}
   if(!answered(mine)&&!links.incoming.length)return `<div class="card"><h3>Answer the questions first</h3><p>Fill in your habits under My details and press Update. Then your top 5 appears here.</p></div>`;
   const all=rank(mine,pool), ranked=all.map((r,i)=>[r,i]), asked=links.incoming.length;
   // top 5, plus anyone further down who picked you or whom you picked
@@ -520,8 +547,9 @@ function boardView(){
   const undo=x=>{const me=session?.roll;
     if(!me||(x.roll!==me&&x.mate?.roll!==me))return "";
     return x.mate?`<button id="again">Manage pairing</button>`:btn("rejoin",me,"Rejoin the pool")};
-  const rows=(board||[]).map(x=>`<div class="row q"><span style="flex:1;min-width:0">${x.mate?`<b>${who(x)}</b> roomie with <b>${who(x.mate)}</b>`:`<b>${who(x)}</b> has a roomie`}</span><span role="img" aria-label="Locked">\u{1F512}</span>${undo(x)}</div>`).join("");
-  return `<h2>Roomies</h2><p class="mute">These people are out of the pool.</p>${status()}<div class="card">${busy?"Loading...":rows||"No roomies yet."}</div><p><button id="reload">Refresh</button></p>`;
+  const row=x=>`<div class="row q"><span style="flex:1;min-width:0">${x.mate?`<b>${who(x)}</b> roomie with <b>${who(x.mate)}</b>`:`<b>${who(x)}</b> has a roomie`}</span><span role="img" aria-label="Locked">\u{1F512}</span>${undo(x)}</div>`;
+  const part=(g,title)=>{const l=(board||[]).filter(x=>x.g===g);return `<h2>${title} (${l.length})</h2><div class="card">${busy?"Loading...":l.map(row).join("")||"No roomies yet."}</div>`};
+  return `<h2>Roomies</h2><p class="mute">These people are out of the pool.</p>${status()}`+part("M","Boys")+part("F","Girls")+`<p><button id="reload">Refresh</button></p>`;
 }
 function render(){
   for(const t of ["me","res","board"])$("t-"+t).setAttribute("aria-pressed",t===tab);
@@ -536,7 +564,7 @@ for(const t of ["me","res","board"])$("t-"+t).onclick=()=>go(t);
 $("start").onclick=()=>{go("me");$("tabs").scrollIntoView()};
 $("view").addEventListener("input",e=>{
   const el=e.target,p=P;
-  if(el.id==="d-roll"||el.id==="c-sroll"){const v=el.value.replace(/\D/g,"").slice(0,3);if(v!==el.value)el.value=v}
+  if(el.id==="d-roll"||el.id==="c-sroll"||el.id==="f-mate-roll"){const v=el.value.replace(/\D/g,"").slice(0,3);if(v!==el.value)el.value=v}
   if(el.dataset.cred){cred[el.dataset.cred]=el.value;return}
   if(el.dataset.many){const k=el.dataset.many,v=+el.value;p.x[k]=el.checked?[...p.x[k],v]:p.x[k].filter(i=>i!==v)}
   else if(el.dataset.one){const k=el.dataset.one,v=el.value===""?undefined:+el.value;
@@ -556,7 +584,9 @@ $("view").addEventListener("input",e=>{
   else if(el.id==="f-town-other")p.town=el.value||"Other";
   else if(el.id==="f-name")p.n=el.value.slice(0,40);
   else if(el.id==="f-g")p.g=el.value;
-  else if(el.id==="f-taken"){if(el.checked)p.taken=true;else delete p.taken}
+  else if(el.id==="f-taken"){if(el.checked)p.taken=true;else delete p.taken;save();render();return}
+  else if(el.id==="f-mate-n")p.mate.n=el.value.slice(0,40);
+  else if(el.id==="f-mate-roll")p.mate.roll=el.value;
   else if(el.dataset.k){if(el.value==="")delete p[el.dataset.k][el.dataset.q];else p[el.dataset.k][el.dataset.q]=+el.value;
     if(el.id==="a-smokes"){   // a non-smoker has no smoking place
       if(p.a.smokes===0)p.a.smokeat=0;else if(p.a.smokeat===0)delete p.a.smokeat;
