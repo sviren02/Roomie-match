@@ -11,9 +11,8 @@ create table public.profiles (
   gender       text not null check (gender in ('M','F')),
   pin_hash     text not null,
   data         jsonb not null,
-  fails        int not null default 0,
-  locked_until timestamptz,
   wants        text,            -- roll number this person asked to room with
+  leave_pair   boolean not null default false,   -- paired, and asked to undo it
   updated_at   timestamptz not null default now()
 );
 
@@ -21,22 +20,13 @@ create table public.profiles (
 alter table public.settings enable row level security;
 alter table public.profiles enable row level security;
 
--- Checks a passcode; 5 wrong tries lock that roll number for 15 minutes.
+-- Checks a passcode. There is deliberately no lockout after wrong tries.
 create function public.rm_check(p_roll text, p_pin text) returns text
 language plpgsql security definer set search_path = public, extensions as $$
-declare r profiles;
 begin
-  select * into r from profiles where roll = upper(trim(p_roll)) for update;
-  if not found then return 'No entry for that roll number and passcode.'; end if;
-  if r.locked_until > now() then return 'Too many wrong tries. Wait 15 minutes.'; end if;
-  if r.pin_hash = crypt(p_pin, r.pin_hash) then
-    update profiles set fails = 0, locked_until = null where roll = r.roll;
+  if exists(select 1 from profiles where roll = upper(trim(p_roll)) and pin_hash = crypt(p_pin, pin_hash)) then
     return null;
   end if;
-  update profiles set
-    fails = case when fails >= 4 then 0 else fails + 1 end,
-    locked_until = case when fails >= 4 then now() + interval '15 minutes' end
-  where roll = r.roll;
   return 'No entry for that roll number and passcode.';
 end $$;
 
@@ -56,6 +46,11 @@ begin
   perform pg_advisory_xact_lock(727272);   -- same lock as rm_match
   if coalesce(k, '') !~ '^[0-9]{3}$' or p_data is null or length(p_data::text) > 8000 then
     return jsonb_build_object('error', 'That entry is not valid.');
+  end if;
+  if exists(select 1 from jsonb_each_text(p_data) e where e.key in ('n','age','town','lang','work') and length(e.value) > 1000)
+     or length(p_data->'x'->>'note') > 1000
+     or exists(select 1 from jsonb_path_query(p_data, '$.x.teams.*') t where length(t #>> '{}') > 1000) then
+    return jsonb_build_object('error', 'Keep each answer under 1,000 characters.');
   end if;
   select gender into g from profiles where roll = k;
   if found then
@@ -93,15 +88,15 @@ begin
   return jsonb_build_object(
     'me',      (select data from profiles where roll = k),
     'wants',   (select wants from profiles where roll = k),
-    'partner', (select jsonb_build_object('n', o.data->>'n', 'roll', o.roll)
+    'partner', (select jsonb_build_object('n', o.data->>'n', 'roll', o.roll, 'asked', m.leave_pair, 'theirs', o.leave_pair)
                 from profiles m join profiles o on o.roll = m.wants and o.wants = m.roll where m.roll = k),
     'incoming', coalesce((select jsonb_agg(roll) from profiles where wants = k and not rm_is_locked(roll)), '[]'::jsonb),
     'pool',    coalesce((select jsonb_agg(o.data) from profiles o, profiles m
                 where m.roll = k and o.roll <> k and o.gender = m.gender and not rm_is_locked(o.roll)), '[]'::jsonb));
 end $$;
 
--- Pick someone (sends a request; picking them back accepts), decline a request,
--- or cancel your own request or pairing.
+-- Pick someone (sends a request; picking them back accepts), decline or withdraw a request,
+-- or ask to undo a pairing. A pairing ends only once BOTH partners have asked.
 create function public.rm_match(p_roll text, p_pin text, p_other text, p_action text) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare k text := upper(trim(p_roll)); o text := trim(p_other); w text; err text;
@@ -109,10 +104,18 @@ begin
   perform pg_advisory_xact_lock(727272);   -- one change at a time, so nobody gets two roomies
   err := rm_check(k, p_pin);
   if err is not null then return jsonb_build_object('error', err); end if;
+  select b.roll into w from profiles a join profiles b on b.roll = a.wants and b.wants = a.roll where a.roll = k;
   if p_action = 'cancel' then
-    select wants into w from profiles where roll = k;
-    update profiles set wants = null where roll = k;
-    update profiles set wants = null where roll = w and wants = k;
+    if w is null then                       -- not paired: withdraw your own request
+      update profiles set wants = null where roll = k;
+    else
+      update profiles set leave_pair = true where roll = k;
+      if (select leave_pair from profiles where roll = w) then
+        update profiles set wants = null, leave_pair = false where roll in (k, w);
+      end if;
+    end if;
+  elsif p_action = 'stay' then              -- take back your request to undo
+    update profiles set leave_pair = false where roll = k;
   elsif p_action = 'decline' then
     update profiles set wants = null where roll = o and wants = k and not rm_is_locked(k);
   elsif p_action = 'pick' then
@@ -123,13 +126,25 @@ begin
     if rm_is_locked(k) or rm_is_locked(o) then
       return jsonb_build_object('error', 'One of you already has a roomie.');
     end if;
-    update profiles set wants = o where roll = k;
+    update profiles set wants = o, leave_pair = false where roll = k;
     if exists(select 1 from profiles where roll = o and wants = k) then   -- accepted
+      update profiles set leave_pair = false where roll in (k, o);
       update profiles set wants = null where wants in (k, o) and roll not in (k, o);
     end if;
   end if;
   return jsonb_build_object('ok', true);
 end $$;
+
+-- Deleting an entry drops requests and pairings that point to it, so whoever
+-- registers that roll number next cannot inherit them.
+create function public.rm_forget() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update profiles set wants = null, leave_pair = false where wants = old.roll;
+  return old;
+end $$;
+create trigger profiles_forget after delete on public.profiles
+  for each row execute function public.rm_forget();
 
 -- The public Roomies page: names and roll numbers of each pair. No answers or reasons.
 create function public.rm_board() returns jsonb
@@ -144,6 +159,7 @@ language sql stable security definer set search_path = public as $$
      or (b.roll is null and a.data->>'taken' = 'true');   -- has a roomie, not recorded here
 $$;
 
+revoke execute on function public.rm_forget() from public, anon, authenticated;
 revoke execute on function public.rm_check(text,text) from public, anon, authenticated;
 revoke execute on function public.rm_is_locked(text) from public, anon, authenticated;
 grant execute on function public.rm_submit(text,text,text,jsonb) to anon;
