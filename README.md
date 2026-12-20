@@ -69,3 +69,10 @@ If the two Supabase values in `index.html` are left empty, the app runs in **dem
 - **Forgotten passcode or wrong registration:** delete that row in the Supabase `profiles` table, and the person can submit again.
 - **Roll numbers** are 3 digits and must be unique across all divisions.
 - **Inactivity:** a free Supabase project can pause after about a week without use. Restore it from the Supabase dashboard.
+
+## Set up your own copy
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open [`setup.sql`](setup.sql), replace `CHANGE-ME` with your class code, and run it once in the Supabase **SQL Editor**. Do not commit your real code.
+3. Put your project URL and publishable key in the `SUPABASE_URL` and `SUPABASE_KEY` line of `index.html`.
+4. In your GitHub repository, open **Settings → Pages** and deploy from the `main` branch.
