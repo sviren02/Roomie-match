@@ -63,6 +63,8 @@ legend{float:left;width:100%;font-weight:600;padding:0}
 .fields .fh{display:flex;gap:6px;align-items:center}
 .fields .fh label{flex:none;display:block}
 .fields .f select{color:var(--ink);font-size:.95rem}
+@media(min-width:0){.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.cols .row.q{flex-wrap:wrap}}
+@media(max-width:480px){.cols{grid-template-columns:1fr}}
 button.link{background:none;border:0;box-shadow:none;padding:0;color:var(--edge);text-decoration:underline;font-weight:600}
 button.link:active{transform:none}
 .prof{background:var(--soft);border-radius:12px;padding:12px 14px;margin-top:12px}
@@ -146,7 +148,7 @@ const TEAMS=[["Chennai Super Kings","Mumbai Indians","Royal Challengers Bengalur
 ["Patna Pirates","Jaipur Pink Panthers","U Mumba","Puneri Paltan","Dabang Delhi","Bengaluru Bulls"],[],[]];
 const NOSPORT=10;
 // Typed details: [key, label, placeholder, max length]. Only Division affects the score.
-const INFO=[["div","Division","",1],["roll","Roll No","e.g. 027",3],["age","Age","e.g. 25",3],["town","Hometown","e.g. Pune",40],["lang","Languages","e.g. English, Hindi",60],["work","Background before MBA","e.g. Engineering, IT",60],["exp","Work experience in years","e.g. 2 (0 if fresher)",4],["co","Companies you have worked at","e.g. Infosys, Deloitte (or None)",1000]];
+const INFO=[["div","Division","",1],["roll","Roll No","e.g. 027",3],["dob","Date of birth","",10],["town","Hometown","e.g. Pune",40],["lang","Languages","e.g. English, Hindi",60],["work","Background before MBA","e.g. Engineering, IT",60],["exp","Work experience in years","e.g. 2 (0 if fresher)",4],["co","Companies you have worked at","e.g. Infosys, Deloitte (or None)",1000]];
 const DP=["Same division as me","A different division","No preference"];
 const DIV=["div","Details","Division","",DP,"d",1,"Decide how you will share the desk and quiet hours around your class timetables."];
 const TOWNS=["Mumbai","Delhi NCR","Bengaluru","Hyderabad","Chennai","Kolkata","Pune","Ahmedabad","Surat","Jaipur","Other"];
@@ -157,14 +159,20 @@ const norm=s=>s.toLowerCase().replace(/^\s*(division|div\b\.?)/,"").replace(/[^a
 const wt=(q,p)=>(q===DIV&&p.dp===2)||(q===TOWN&&p.tp!==0)?0:WV[p.w[q[0]]];
 const WHY=`This is about what you want in a roommate, not how much the habit matters in your own life.<br><b>Don't care:</b> not counted in the score.<br><b>Nice to have:</b> counts a little.<br><b>Very important:</b> counts 3 times as much as Nice to have.<br><b>Dealbreaker:</b> counts 5 times as much, and a clash flags the person and ranks them below everyone without one.<br>A clash means the other person goes past the most you accept or, where there is no such question, your answers are two or more steps apart. For Division and Hometown, it means your preference is not met.`;
 const WL=["Don't care","Nice to have","Very important","Dealbreaker"], WV=[0,1,3,5], KEY="roommate-match-v1";
-const blank=()=>({n:"",g:"",div:"",roll:"",age:"",town:"",lang:"",work:"",dp:0,tp:2,mate:{n:"",roll:""},a:{},t:{},x:{hob:[],free:[],during:[],leagues:[],teams:{},note:""},w:Object.fromEntries(ALL.map(q=>[q[0],q[6]]))});
+const blank=()=>({n:"",g:"",div:"",roll:"",dob:"",age:"",town:"",lang:"",work:"",dp:0,tp:2,mate:{n:"",roll:""},a:{},t:{},x:{hob:[],free:[],during:[],leagues:[],teams:{},note:""},w:Object.fromEntries(ALL.map(q=>[q[0],q[6]]))});
 
+// Date of birth (YYYY-MM-DD) to age in whole years. Entries saved before this field keep their typed age.
+const validDob=s=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const [y,m,d]=s.split("-").map(Number),t=new Date(y,m-1,d);return t.getFullYear()===y&&t.getMonth()===m-1&&t.getDate()===d};
+const ageOf=p=>{if(!validDob(p.dob||""))return p.age||"";const [y,m,d]=p.dob.split("-").map(Number),t=new Date();
+  let a=t.getFullYear()-y;if(t.getMonth()+1<m||(t.getMonth()+1===m&&t.getDate()<d))a--;return a>=0&&a<120?String(a):""};
+const yearsAgo=n=>{const d=new Date();d.setFullYear(d.getFullYear()-n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 // Keeps only known keys and in-range numbers, so a pasted code cannot inject anything.
 function clean(o){
   const p=blank(); if(!o||typeof o!=="object") return p;
   p.n=String(o.n||"").slice(0,40); p.g=["M","F"].includes(o.g)?o.g:"";
   for(const [k,,,max] of INFO)p[k]=String(o[k]||"").slice(0,max);
   if(!["A","B","C"].includes(p.div))p.div="";
+  p.age=String(o.age||"").slice(0,3);if(!validDob(p.dob))p.dob="";
   if(!/^\d{3}$/.test(p.roll))p.roll="";
   if([0,1,2].includes(o.dp))p.dp=o.dp;
   if(o.tp===0)p.tp=0;
@@ -279,7 +287,7 @@ function form(){
   h+=`<h2>Your details</h2><div class="card"><div class="fields">
   <label>Name<input id="f-name" value="${esc(p.n)}" maxlength="40" autocomplete="off"></label>
   <label>Gender (rooms are same-gender)<select id="f-g"${session?" disabled":""}><option value="">Choose</option><option value="M"${p.g==="M"?" selected":""}>Male</option><option value="F"${p.g==="F"?" selected":""}>Female</option></select></label></div>
-  <div class="fields">${INFO.filter(([k])=>!p.taken||k==="div"||k==="roll").map(([k,label,ph,max])=>k==="town"?`<label>${label}<select id="f-town"><option value="">Choose</option>${TOWNS.map(v=>`<option${townPick(p)===v?" selected":""}>${v}</option>`).join("")}</select></label><label id="town-box"${townPick(p)==="Other"?"":" hidden"}>Which town or city?<input id="f-town-other" value="${p.town==="Other"?"":esc(p.town)}" maxlength="40" autocomplete="off"></label>`:k==="div"?`<label>${label}<select id="d-div" data-info="div"><option value="">Choose</option>${["A","B","C"].map(v=>`<option${p.div===v?" selected":""}>${v}</option>`).join("")}</select></label>`:`<label>${label}<input id="d-${k}" data-info="${k}"${k==="roll"&&session?" disabled":""} value="${esc(p[k])}" placeholder="${ph}" maxlength="${max}"${k==="age"||k==="roll"?' inputmode="numeric"':""} autocomplete="off"></label>`).join("")}</div>
+  <div class="fields">${INFO.filter(([k])=>!p.taken||k==="div"||k==="roll").map(([k,label,ph,max])=>k==="town"?`<label>${label}<select id="f-town"><option value="">Choose</option>${TOWNS.map(v=>`<option${townPick(p)===v?" selected":""}>${v}</option>`).join("")}</select></label><label id="town-box"${townPick(p)==="Other"?"":" hidden"}>Which town or city?<input id="f-town-other" value="${p.town==="Other"?"":esc(p.town)}" maxlength="40" autocomplete="off"></label>`:k==="dob"?`<label>${label}<input id="d-dob" data-info="dob" type="date" min="${yearsAgo(70)}" max="${yearsAgo(16)}" value="${esc(p.dob)}"></label><label>Age (worked out for you)<input id="d-age" value="${esc(ageOf(p))}" disabled></label>`:k==="div"?`<label>${label}<select id="d-div" data-info="div"><option value="">Choose</option>${["A","B","C"].map(v=>`<option${p.div===v?" selected":""}>${v}</option>`).join("")}</select></label>`:`<label>${label}<input id="d-${k}" data-info="${k}"${k==="roll"&&session?" disabled":""} value="${esc(p[k])}" placeholder="${ph}" maxlength="${max}"${k==="age"||k==="roll"?' inputmode="numeric"':""} autocomplete="off"></label>`).join("")}</div>
   ${takenBox(p)}
   ${p.taken?"":`<div class="fields"><label>Division I want in a roommate<select id="f-dp">${DP.map((x,i)=>`<option value="${i}"${p.dp===i?" selected":""}>${x}</option>`).join("")}</select></label>${weight(p,"div")}</div>
   <div class="fields"><label>Hometown I want in a roommate<select id="f-tp">${TP.map(([v,x])=>`<option value="${v}"${p.tp===v?" selected":""}>${x}</option>`).join("")}</select></label>${weight(p,"town")}</div>
@@ -297,7 +305,7 @@ function form(){
 }
 const answered=p=>Q.filter(q=>p.a[q[0]]!=null&&(q[5]!=="t"||p.t[q[0]]!=null)).length;
 
-const who=c=>[c.div&&"Division "+c.div,c.roll&&"Roll No "+c.roll,c.age&&"Age "+c.age,c.town!=="Other"&&c.town,c.lang,c.work,c.exp&&c.exp+" yrs experience",c.co&&!/^none$/i.test(c.co.trim())&&"Worked at "+c.co].filter(Boolean).map(esc).join(" · ");
+const who=c=>[c.div&&"Division "+c.div,c.roll&&"Roll No "+c.roll,ageOf(c)&&"Age "+ageOf(c),c.town!=="Other"&&c.town,c.lang,c.work,c.exp&&c.exp+" yrs experience",c.co&&!/^none$/i.test(c.co.trim())&&"Worked at "+c.co].filter(Boolean).map(esc).join(" · ");
 const pct=x=>x==null?"no data":Math.round(x*100)+"%";
 
 // ---- database ----
@@ -407,6 +415,7 @@ function missing(p){
   const out=[], need=(ok,label)=>{if(!ok)out.push(label)}, x=p.x;
   for(const [k,label] of INFO)if(!["div","roll","town"].includes(k))need(p[k].trim(),label);
   need(p.town.trim()&&p.town!=="Other","Hometown");
+  if(p.dob){const a=+ageOf(p);need(validDob(p.dob)&&a>=16&&a<=70,"Date of birth (age 16 to 70)")}
   if(p.exp.trim())need(/^\d{1,2}(\.\d)?$/.test(p.exp.trim()),"Work experience as a number of years");
   need(!(p.a.smokes===1&&p.a.smokeat===0),"Where you smoke or vape");
   for(const q of Q)need(p.a[q[0]]!=null&&(q[5]!=="t"||p.t[q[0]]!=null),q[2]);
@@ -430,6 +439,7 @@ const submit=()=>run(async()=>{
   }
   const gaps=P.taken?[]:missing(P);
   if(gaps.length)return `Fill in every field before submitting. Still empty: ${gaps.slice(0,5).join(", ")}${gaps.length>5?` and ${gaps.length-5} more`:""}.`;
+  P.age=ageOf(P);
   const pin=session?session.pin:makePass(P.n);
   const r=await api("rm_submit",{p_roll:roll,p_pin:pin,p_class:CLASS_CODE,p_data:P});
   if(r.error){if(session&&lockedOut(r.error))kick(r.error);return r.error}
@@ -524,7 +534,7 @@ function profile(c){
   const tile=(k,v,cls="",extra="")=>`<div class="tile ${cls}"><small>${k}</small><span>${v}</span>${extra}</div>`;
   const tiles=a=>`<div class="tiles">${a.join("")}</div>`;
   const cnt={g:0,y:0,r:0};
-  let h=`<div class="prof"><h4>Details</h4>`+tiles([["Division",c.div],["Roll No",c.roll],["Age",c.age],["Hometown",c.town],["Languages",c.lang],["Before the MBA",c.work],["Experience",c.exp&&c.exp+" yrs"],["Worked at",c.co]]
+  let h=`<div class="prof"><h4>Details</h4>`+tiles([["Division",c.div],["Roll No",c.roll],["Age",ageOf(c)],["Hometown",c.town],["Languages",c.lang],["Before the MBA",c.work],["Experience",c.exp&&c.exp+" yrs"],["Worked at",c.co]]
     .filter(([,v])=>v).map(([k,v])=>tile(k,esc(v))));
   const divFit=fit(DIV,mine,c), townFit=fit(TOWN,mine,c), pref=[];
   if(divFit)pref.push(tile("Division",esc(c.div),divFit.s?"g":"r"));
@@ -594,8 +604,8 @@ function boardView(){
     if(!me||(x.roll!==me&&x.mate?.roll!==me))return "";
     return x.mate?`<button id="again">Manage pairing</button>`:btn("rejoin",me,"Rejoin the pool")};
   const row=x=>`<div class="row q"><span style="flex:1;min-width:0">${x.mate?`<b>${who(x)}</b> roomie with <b>${who(x.mate)}</b>`:`<b>${who(x)}</b> has a roomie`}</span><span role="img" aria-label="Locked">\u{1F512}</span>${undo(x)}</div>`;
-  const part=(g,title)=>{const l=(board||[]).filter(x=>x.g===g);return `<h2>${title} (${l.length})</h2><div class="card">${busy?"Loading...":l.map(row).join("")||"No roomies yet."}</div>`};
-  return `<h2>Roomies</h2><p class="mute">These people are out of the pool.</p>${status()}`+part("M","Boys")+part("F","Girls")+`<p><button id="reload">Refresh</button></p>`;
+  const part=(g,title)=>{const l=(board||[]).filter(x=>x.g===g);return `<section><h2>${title} (${l.length})</h2><div class="card">${busy?"Loading...":l.map(row).join("")||"No roomies yet."}</div></section>`};
+  return `<h2>Roomies</h2><p class="mute">These people are out of the pool.</p>${status()}`+`<div class="cols">${part("M","Men")+part("F","Women")}</div>`+`<p><button id="reload">Refresh</button></p>`;
 }
 function render(){
   for(const t of ["me","res","board"])$("t-"+t).setAttribute("aria-pressed",t===tab);
@@ -623,7 +633,7 @@ $("view").addEventListener("input",e=>{
     $("team-boxes").innerHTML=teamBoxes(p.x)}
   else if(el.dataset.team)p.x.teams[el.dataset.team]=el.value;
   else if(el.dataset.text)p.x[el.dataset.text]=el.value;
-  else if(el.dataset.info)p[el.dataset.info]=el.value;
+  else if(el.dataset.info){p[el.dataset.info]=el.value;if(el.id==="d-dob")$("d-age").value=validDob(el.value)?ageOf(p):""}
   else if(el.id==="f-dp")p.dp=+el.value;
   else if(el.id==="f-tp")p.tp=+el.value;
   else if(el.id==="f-town"){p.town=el.value;$("f-town-other").value="";$("town-box").hidden=el.value!=="Other"}

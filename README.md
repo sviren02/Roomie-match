@@ -25,7 +25,7 @@ Roomie-match is a web app for one class group choosing who to share a room with.
 3. **Best match:** see your top 5, what you match on and what to talk about first. Press **View their full profile and answers** on any card for a compact, colour-coded summary of everything that person filled in: green where they fit you, amber where they are close, red where they clash, and grey for plain information. Hobbies and leagues you share are green. A dealbreaker is marked on its tile.
 4. **Pick one person.** If they do not reply, withdraw the request from Best match and pick someone else.
 5. **They respond.** They sign in, open Best match and press Accept or Decline. No email or message is sent, so tell them to check.
-6. **Roomies:** once accepted, you both leave the pool and appear as a pair, in the Boys or Girls section.
+6. **Roomies:** once accepted, you both leave the pool and appear as a pair, in the Men or Women section.
 
 You can sign in with your Roll No and passcode and edit your details as often as you like.
 
@@ -69,7 +69,7 @@ You can sign in with your Roll No and passcode and edit your details as often as
 | Preferences | Division (A, B or C) and hometown |
 | About you | Hobbies, how you spend free time, plans during the MBA, main plan after the MBA, sports leagues and teams (these earn common-ground points) |
 
-The form also asks for your age, languages, background before the MBA, work experience in years, the companies you have worked at (free text, so you can list several) and a fun fact. These help start a conversation and **do not change the score**.
+The form also asks for your date of birth (your age is worked out for you), languages, background before the MBA, work experience in years, the companies you have worked at (free text, so you can list several) and a fun fact. These help start a conversation and **do not change the score**.
 
 ## How matching works
 
@@ -103,7 +103,7 @@ The score compares what people say about themselves. It helps you shortlist, but
 **Share the link with your class group only.** The class code is written in this repository and in the page, so it does not keep anyone out.
 
 - Anyone who registers can see the details of everyone of the gender they chose. Gender and Roll No are not verified.
-- The Roomies page is public. It lists pairs in a Boys section and a Girls section, with names and Roll Nos only, never answers or reasons.
+- The Roomies page is public. It lists pairs in a Men section and a Women section side by side, with names and Roll Nos only, never answers or reasons.
 - The roommate you name is not verified. They can reject the claim, and the organiser can delete an entry that is wrong.
 - **The organiser can read every passcode** in the database, to help students who lose theirs. No page or public function returns it.
 - A generated passcode has only 1,000 possibilities for a given name. The lockout slows guessing and does not make it impossible.
