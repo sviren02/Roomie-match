@@ -108,7 +108,7 @@ The score compares what people say about themselves. It helps you shortlist, but
 - **The organiser can read every passcode** in the database, to help students who lose theirs. No page or public function returns it.
 - A generated passcode has only 1,000 possibilities for a given name. The lockout slows guessing and does not make it impossible.
 - Anyone who knows your Roll No can lock you out for 15 minutes by entering wrong passcodes.
-- Someone who bypasses the page and writes to the database directly can save a malformed entry that stops Best match loading for others. Delete that entry to recover.
+- Someone who bypasses the page and writes to the database directly cannot save an object or list where text belongs (a name, a note, a team): the database refuses it, and the page treats any such value that is already stored as blank, so it cannot break Best match for others.
 
 ## For the organiser
 

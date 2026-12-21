@@ -85,6 +85,15 @@ begin
      or exists(select 1 from jsonb_path_query(p_data, '$.x.teams.*') t where length(t #>> '{}') > 1000) then
     return jsonb_build_object('error', 'Keep each answer under 1,000 characters.');
   end if;
+  -- text fields must be text, so a hand-made request cannot store an object where a name belongs
+  if exists(select 1 from jsonb_each(p_data) e where e.key in ('n','g','age','dob','town','lang','work','exp','co','div','roll')
+              and jsonb_typeof(e.value) not in ('string', 'null'))
+     or jsonb_typeof(p_data->'x'->'note') not in ('string', 'null')
+     or jsonb_typeof(p_data->'mate'->'n') not in ('string', 'null')
+     or jsonb_typeof(p_data->'mate'->'roll') not in ('string', 'null')
+     or exists(select 1 from jsonb_path_query(p_data, '$.x.teams.*') t where jsonb_typeof(t) <> 'string') then
+    return jsonb_build_object('error', 'That entry is not valid.');
+  end if;
   select gender into g from profiles where roll = k;
   if found then
     err := rm_check(k, p_pin);
