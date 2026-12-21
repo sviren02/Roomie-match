@@ -9,6 +9,7 @@ Roomie-match is a web app for one class group choosing who to share a room with.
 ## Contents
 
 - [How to use it](#how-to-use-it)
+- [The whole flow in one picture](#the-whole-flow-in-one-picture)
 - [Rules for picking a roommate](#rules-for-picking-a-roommate)
 - [Signing in and lockout](#signing-in-and-lockout)
 - [What it looks at](#what-it-looks-at)
@@ -28,6 +29,12 @@ Roomie-match is a web app for one class group choosing who to share a room with.
 6. **Roomies:** once accepted, you both leave the pool and appear as a pair, in the Men or Women section.
 
 You can sign in with your Roll No and passcode and edit your details as often as you like.
+
+## The whole flow in one picture
+
+Every path a student can take: signing in, naming an existing roommate, sending and answering requests, withdrawing, and undoing a locked match.
+
+![Flowchart of every path through Roommate Match](flowchart.png)
 
 ## Rules for picking a roommate
 
