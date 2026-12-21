@@ -138,6 +138,7 @@ All of these are done in the Supabase dashboard of the project.
 ## How it is built
 
 - A single `index.html` file: plain HTML, CSS and JavaScript, with no build step
+- [`logo.svg`](logo.svg) is the logo: two overlapping circles, blue and yellow, with the shared middle in black. The same drawing sits in the top bar and is the browser-tab icon
 - [Supabase](https://supabase.com) (Postgres) for the shared database
 - GitHub Pages for hosting
 - [`setup.sql`](setup.sql) holds the database tables and the rules. The website cannot read the tables directly: it goes through server functions that check the passcode or class code
