@@ -143,7 +143,7 @@ begin
     'me',      (select data from profiles where roll = k),
     'admin',   coalesce((select is_admin from profiles where roll = k), false),
     'wants',   (select wants from profiles where roll = k),
-    'partner', (select jsonb_build_object('n', o.data->>'n', 'roll', o.roll, 'asked', m.leave_pair, 'theirs', o.leave_pair)
+    'partner', (select jsonb_build_object('n', o.data->>'n', 'roll', o.roll, 'data', o.data, 'asked', m.leave_pair, 'theirs', o.leave_pair)
                 from profiles m join profiles o on o.roll = m.wants and o.wants = m.roll where m.roll = k),
     'incoming', coalesce((select jsonb_agg(roll) from profiles where wants = k and not rm_is_locked(roll)), '[]'::jsonb),
     'declinedby', coalesce((select jsonb_agg(roll) from profiles where k = any(declined)), '[]'::jsonb),

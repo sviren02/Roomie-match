@@ -392,7 +392,7 @@ function demo(fn,a){
   const p=partnerOf(row);
   return {me:row.data,admin:me==="167",wants:row.wants,
     claimedby:claimers(me).map(x=>({n:x.data.n,roll:x.data.roll})),
-    declinedby:Object.values(db).filter(v=>v.declined?.includes(me)).map(v=>v.data.roll),partner:p&&{n:p.n,roll:p.roll,asked:!!row.leave,theirs:!!db["r:"+p.roll]?.leave},
+    declinedby:Object.values(db).filter(v=>v.declined?.includes(me)).map(v=>v.data.roll),partner:p&&{n:p.n,roll:p.roll,data:p,asked:!!row.leave,theirs:!!db["r:"+p.roll]?.leave},
     incoming:Object.values(db).filter(v=>v.wants===me&&!locked(v)).map(v=>v.data.roll),
     pool:[...others,...samples(row.data.g).filter(s=>!s.taken&&s.roll!==row.wants)]};
 }
@@ -583,6 +583,12 @@ function profile(c){
   h+=`<div class="tiles" style="margin-top:8px">`+ONE.map(([k,label,l])=>tile(label,c.x[k]==null?"Not answered":esc(l[c.x[k]]),c.x[k]!=null&&mine.x[k]===c.x[k]?"g":"")).join("")+(c.x.note?tile("Anything else",esc(c.x.note)):"")+`</div>`;
   return h+`</div>`;
 }
+// After a pairing, the roomie's full answers stay one click away, in the same view as on a match card.
+function partnerProfile(){
+  const p=links.partner;if(!p||!p.data)return "";
+  const open=openProf.has(p.roll), n=esc(p.n||"your roomie");
+  return `<p><button class="link" data-prof="${esc(p.roll)}" aria-expanded="${open}">${open?"Hide":"View"} ${n}'s full profile and answers</button></p>${open?profile(clean(p.data)):""}`;
+}
 function card(r,i){
   const [cls,word]=band(r), n=esc(r.c.n||"Unnamed"), c=r.c;
   const list=x=>x.map(y=>y.q[2].toLowerCase()).join(", ");
@@ -606,7 +612,7 @@ function undoPair(m){
 function resView(){
   if(!session)return `<div class="card"><h3>Submit your details first</h3><p>Your top 5 appears here once you have submitted, or signed in.</p></div>`;
   if(busy||!pool)return `<div class="card">${busy?"Loading the latest entries...":""}${status()}<p><button id="again">Try again</button></p></div>`;
-  if(links.partner)return status()+`<div class="card"><h3>\u{1F512} You and ${esc(links.partner.n)} are roomies</h3><p><b>Your roomie: ${esc(links.partner.n)}, Roll No ${esc(links.partner.roll)}</b></p><p>You are both out of the pool.</p>${undoPair(links.partner)}<p class="mute" style="font-size:.8rem">The Roomies page shows your names together, never the reasons.</p></div>`;
+  if(links.partner)return status()+`<div class="card"><h3>\u{1F512} You and ${esc(links.partner.n)} are roomies</h3><p><b>Your roomie: ${esc(links.partner.n)}, Roll No ${esc(links.partner.roll)}</b></p><p>You are both out of the pool.</p>${partnerProfile()}${undoPair(links.partner)}<p class="mute" style="font-size:.8rem">The Roomies page shows your names together, never the reasons.</p></div>`;
   if(mine.taken){const m=mine.mate;return status()+`<div class="card"><h3>\u{1F512} You${m.n?` and ${esc(m.n)}`:""} are roomies</h3><p>${m.roll?`Roll No ${esc(m.roll)}. `:""}You said you already have a roommate, so you are out of the pool.</p><p>${btn("rejoin",session.roll,"Undo and rejoin the pool")}</p></div>`}
   if((links.claimedby||[]).length){const c=links.claimedby[0];return status()+`<div class="card"><h3>\u{1F512} ${esc(c.n)} - ${esc(c.roll)} says you are roomies</h3><p>You are out of the pool. If that is right, tick <b>I already have a roommate</b> under My details and enter their name and Roll No. If it is not right, say so here.</p><p>${btn("deny",c.roll,"That is not right")}</p></div>`}
   if(!answered(mine)&&!links.incoming.length)return `<div class="card"><h3>Answer the questions first</h3><p>Fill in your habits under My details and press Update. Then your top 5 appears here.</p></div>`;
