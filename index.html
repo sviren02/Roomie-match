@@ -629,12 +629,19 @@ function boardView(){
 }
 // ---- Admin tab: only the organiser's Roll No sees it, and the database refuses anyone else ----
 const byRoll=(a,b)=>String(a.roll).localeCompare(String(b.roll))||String(a.div).localeCompare(String(b.div))||String(a.n).localeCompare(String(b.n));
+// Every interest of one person as [column, text] pairs, for the "All interests" list and its Excel copy.
+const interestCols=p=>[["Sports leagues and teams",p.x.leagues.map(l=>LEAGUES[l]+(p.x.teams[l]?` (${p.x.teams[l]})`:"")).join("; ")],
+  ...MANY.map(([k,label,l])=>[label,p.x[k].map(i=>l[i]).join("; ")]),
+  ...ONE.map(([k,label,l])=>[label,p.x[k]==null?"":l[p.x[k]]])];
 // Tab-separated, one row per person with a header, so it pastes straight into Excel cells.
 // A leading = + - @ would be run as a formula by Excel, so such a value gets a leading apostrophe.
 function sheet(list,sel,idx){
-  const sport=sel[0]==="s"&&idx!==NOSPORT, cell=v=>{v=String(v??"").replace(/[\t\r\n]+/g," ").trim();return /^[=+\-@]/.test(v)?"'"+v:v};
-  const head=["Name","Roll No","Division","Gender","Preference"].concat(sport?["Team"]:[]);
-  return [head,...list.map(p=>[p.n,p.roll,p.div,p.g==="F"?"Female":"Male",sel[2][idx]].concat(sport?[p.x.teams[idx]||""]:[]))].map(r=>r.map(cell).join("\t")).join("\n");
+  const sport=!!sel&&sel[0]==="s"&&idx!==NOSPORT, cell=v=>{v=String(v??"").replace(/[\t\r\n]+/g," ").trim();return /^[=+\-@]/.test(v)?"'"+v:v};
+  const base=p=>[p.n,p.roll,p.div,p.g==="F"?"Female":"Male"], head=["Name","Roll No","Division","Gender"];
+  const blank={x:{leagues:[],teams:{},hob:[],free:[],during:[],post:null}};
+  const rows=!sel?[head.concat(interestCols(blank).map(c=>c[0])),...list.map(p=>base(p).concat(interestCols(p).map(c=>c[1])))]
+    :[head.concat(["Preference"],sport?["Team"]:[]),...list.map(p=>base(p).concat([sel[2][idx]],sport?[p.x.teams[idx]||""]:[]))];
+  return rows.map(r=>r.map(cell).join("\t")).join("\n");
 }
 function adminView(){
   if(!isAdmin())return "";
@@ -642,19 +649,18 @@ function adminView(){
   const people=adm.rows.filter(p=>!p.taken).sort(byRoll), gf=["M","F","B"].includes(adm.gender)?adm.gender:"M", inG=p=>gf==="B"||p.g===gf;
   const sets=[["s","Sports leagues",LEAGUES,p=>p.x.leagues],...MANY.map(([k,label,list])=>[k,label,list,p=>p.x[k]]),...ONE.map(([k,label,list])=>[k,label,list,p=>p.x[k]==null?[]:[p.x[k]]])];
   const count=(s,i)=>people.filter(p=>inG(p)&&s[3](p).includes(i)).length;
-  const opts=sets.map(s=>`<optgroup label="${esc(s[1])}">${s[2].map((v,i)=>`<option value="${s[0]}:${i}"${adm.pick===s[0]+":"+i?" selected":""}>${esc(v)} (${count(s,i)})</option>`).join("")}</optgroup>`).join("");
+  const all=adm.pick==="all", opts=`<option value="all"${all?" selected":""}>All interests (${people.filter(inG).length})</option>`+sets.map(s=>`<optgroup label="${esc(s[1])}">${s[2].map((v,i)=>`<option value="${s[0]}:${i}"${adm.pick===s[0]+":"+i?" selected":""}>${esc(v)} (${count(s,i)})</option>`).join("")}</optgroup>`).join("");
   const [pk,pi]=adm.pick.split(":"), sel=sets.find(s=>s[0]===pk), idx=+pi;
-  const list=sel?people.filter(p=>inG(p)&&sel[3](p).includes(idx)):[];
+  const list=all?people.filter(inG):sel?people.filter(p=>inG(p)&&sel[3](p).includes(idx)):[];
   const row=(p,i)=>{
-    const n=esc(p.n||"Unnamed"), team=sel[0]==="s"&&idx!==NOSPORT?p.x.teams[idx]:"";
+    const n=esc(p.n||"Unnamed"), team=!all&&sel[0]==="s"&&idx!==NOSPORT?p.x.teams[idx]:"";
     return `<div class="card adm"><div class="row"><span class="av c${i%6}" aria-hidden="true">${esc(Array.from((p.n||"?").replace(/^Example: /,"")||"?")[0].toUpperCase())}</span><div style="flex:1;min-width:0"><h3>${n}</h3>
-    <div class="chips2"><span class="chip roll">Roll ${esc(p.roll)}</span>${p.div?`<span class="chip div${esc(p.div)}">Div ${esc(p.div)}</span>`:""}${sel[0]==="s"&&idx!==NOSPORT?`<span class="chip team">${team?esc(team):"No team named"}</span>`:""}<span class="chip plain">${p.g==="F"?"Female":"Male"}</span></div></div></div>
-</div>`};
+    <div class="chips2"><span class="chip roll">Roll ${esc(p.roll)}</span>${p.div?`<span class="chip div${esc(p.div)}">Div ${esc(p.div)}</span>`:""}${!all&&sel[0]==="s"&&idx!==NOSPORT?`<span class="chip team">${team?esc(team):"No team named"}</span>`:""}<span class="chip plain">${p.g==="F"?"Female":"Male"}</span></div>${all?`<p class="mute" style="margin:8px 0 0;font-size:.8rem">${interestCols(p).filter(c=>c[1]).map(c=>`<b>${esc(c[0])}:</b> ${esc(c[1])}`).join(" · ")||"No interests filled in yet"}</p>`:""}</div></div></div>`};
   const men=people.filter(p=>p.g==="M").length, women=people.filter(p=>p.g==="F").length;
   return `<h2>Admin</h2><p class="mute" style="text-align:center">Only organisers see this tab. ${people.length} people with answers: ${men} male, ${women} female.</p>${status()}
   <div class="card adm-pick"><label class="mute">Interest<select data-adm="pick"><option value="">Choose a league, hobby or plan</option>${opts}</select></label>
   <label class="mute">Gender<select data-adm="gender"><option value="M"${gf==="M"?" selected":""}>Male</option><option value="F"${gf==="F"?" selected":""}>Female</option><option value="B"${gf==="B"?" selected":""}>Both</option></select></label></div>
-  ${sel?`<div class="row" style="justify-content:space-between;margin:18px 0 4px"><h3>${esc(sel[2][idx])} <span class="mute">(${list.length}, by Roll No)</span></h3>${list.length?`<button data-copy="${esc(sheet(list,sel,idx))}">Copy for Excel</button>`:""}</div>${list.map(row).join("")||`<div class="card"><p class="mute">Nobody has picked this yet.</p></div>`}`:`<p class="mute" style="text-align:center;margin-top:18px">Pick an interest to see who chose it.</p>`}
+  ${all||sel?`<div class="row" style="justify-content:space-between;margin:18px 0 4px"><h3>${all?"All interests":esc(sel[2][idx])} <span class="mute">(${list.length}, by Roll No)</span></h3>${list.length?`<button data-copy="${esc(sheet(list,all?null:sel,idx))}">Copy for Excel</button>`:""}</div>${list.map(row).join("")||`<div class="card"><p class="mute">Nobody has picked this yet.</p></div>`}`:`<p class="mute" style="text-align:center;margin-top:18px">Pick an interest to see who chose it.</p>`}
   <p><button id="adm-reload">Refresh</button></p>`;
 }
 function render(){
