@@ -596,7 +596,6 @@ function card(r,i){
   <p><button class="link" data-prof="${esc(c.roll)}" aria-expanded="${openProf.has(c.roll)}">${openProf.has(c.roll)?"Hide":"View"} ${n}'s full profile and answers</button></p>${openProf.has(c.roll)?profile(c):""}
   <p class="row">${matchActions(c.roll,n)}</p></div>`;
 }
-const tips=`<div class="card"><h3>Before you say yes</h3><p>Meet them, agree a few ground rules, and ask your college whether rooms can be changed mid-year.</p></div>`;
 // A pairing ends only when both partners ask for it.
 function undoPair(m){
   const n=esc(m.n), mate=m.roll;
@@ -607,7 +606,7 @@ function undoPair(m){
 function resView(){
   if(!session)return `<div class="card"><h3>Submit your details first</h3><p>Your top 5 appears here once you have submitted, or signed in.</p></div>`;
   if(busy||!pool)return `<div class="card">${busy?"Loading the latest entries...":""}${status()}<p><button id="again">Try again</button></p></div>`;
-  if(links.partner)return status()+`<div class="card"><h3>\u{1F512} You and ${esc(links.partner.n)} are roomies</h3><p>Roll No ${esc(links.partner.roll)}. You are both out of the pool. The Roomies page shows your names together, never the reasons.</p>${undoPair(links.partner)}</div>`+tips;
+  if(links.partner)return status()+`<div class="card"><h3>\u{1F512} You and ${esc(links.partner.n)} are roomies</h3><p>Roll No ${esc(links.partner.roll)}. You are both out of the pool. The Roomies page shows your names together, never the reasons.</p>${undoPair(links.partner)}</div>`;
   if(mine.taken){const m=mine.mate;return status()+`<div class="card"><h3>\u{1F512} You${m.n?` and ${esc(m.n)}`:""} are roomies</h3><p>${m.roll?`Roll No ${esc(m.roll)}. `:""}You said you already have a roommate, so you are out of the pool.</p><p>${btn("rejoin",session.roll,"Undo and rejoin the pool")}</p></div>`}
   if((links.claimedby||[]).length){const c=links.claimedby[0];return status()+`<div class="card"><h3>\u{1F512} ${esc(c.n)} - ${esc(c.roll)} says you are roomies</h3><p>You are out of the pool. If that is right, tick <b>I already have a roommate</b> under My details and enter their name and Roll No. If it is not right, say so here.</p><p>${btn("deny",c.roll,"That is not right")}</p></div>`}
   if(!answered(mine)&&!links.incoming.length)return `<div class="card"><h3>Answer the questions first</h3><p>Fill in your habits under My details and press Update. Then your top 5 appears here.</p></div>`;
@@ -616,7 +615,7 @@ function resView(){
   const list=ranked.filter(([r,i])=>i<5||links.incoming.includes(r.c.roll)||links.wants===r.c.roll);
   if(!list.length)return status()+`<div class="card"><h3>No one to rank yet</h3><p>Everyone has a roomie, or nobody else has submitted. Check again later.</p><p><button id="again">Refresh</button></p></div>`;
   const a=all[0], top=Math.min(all.length,5);
-  return status()+(asked?`<div class="card"><h3>${asked} roomie request${asked>1?"s":""} for you</h3><p>Accept or decline on the card below.</p></div>`:"")+`<h2>Top ${top>1?top+" matches":"match"}</h2><p class="mute">${a.breakers.length?"Everyone available has a dealbreaker clash with you.":a.score<70?"No strong match yet.":`Best match: <b>${esc(a.c.n)}</b>.`} ${all.length} still in the pool. Updates by itself. <button id="again">Refresh</button></p><p class="mute">Picking someone sends them a request. You leave the pool only if they accept. You can have one request at a time. Withdraw it if you want to pick someone else.</p>`+list.map(([r,i])=>card(r,i)).join("")+tips;
+  return status()+(asked?`<div class="card"><h3>${asked} roomie request${asked>1?"s":""} for you</h3><p>Accept or decline on the card below.</p></div>`:"")+`<h2>Top ${top>1?top+" matches":"match"}</h2><p class="mute">${a.breakers.length?"Everyone available has a dealbreaker clash with you.":a.score<70?"No strong match yet.":`Best match: <b>${esc(a.c.n)}</b>.`} ${all.length} still in the pool. Updates by itself. <button id="again">Refresh</button></p><p class="mute">Picking someone sends them a request. You leave the pool only if they accept. You can have one request at a time. Withdraw it if you want to pick someone else.</p>`+list.map(([r,i])=>card(r,i)).join("");
 }
 function boardView(){
   const who=x=>`${esc(x.n)} - ${esc(x.roll)}`;
@@ -630,10 +629,17 @@ function boardView(){
 }
 // ---- Admin tab: only the organiser's Roll No sees it, and the database refuses anyone else ----
 const byRoll=(a,b)=>String(a.roll).localeCompare(String(b.roll))||String(a.div).localeCompare(String(b.div))||String(a.n).localeCompare(String(b.n));
+// Tab-separated, one row per person with a header, so it pastes straight into Excel cells.
+// A leading = + - @ would be run as a formula by Excel, so such a value gets a leading apostrophe.
+function sheet(list,sel,idx){
+  const sport=sel[0]==="s"&&idx!==NOSPORT, cell=v=>{v=String(v??"").replace(/[\t\r\n]+/g," ").trim();return /^[=+\-@]/.test(v)?"'"+v:v};
+  const head=["Name","Roll No","Division","Gender","Preference"].concat(sport?["Team"]:[]);
+  return [head,...list.map(p=>[p.n,p.roll,p.div,p.g==="F"?"Female":"Male",sel[2][idx]].concat(sport?[p.x.teams[idx]||""]:[]))].map(r=>r.map(cell).join("\t")).join("\n");
+}
 function adminView(){
   if(!isAdmin())return "";
   if(busy||!adm.rows)return `<div class="card">${busy?"Loading everyone...":""}${status()}<p><button id="adm-reload">Try again</button></p></div>`;
-  const people=adm.rows.filter(p=>!p.taken).sort(byRoll), gf=adm.gender==="F"?"F":"M", inG=p=>p.g===gf;
+  const people=adm.rows.filter(p=>!p.taken).sort(byRoll), gf=["M","F","B"].includes(adm.gender)?adm.gender:"M", inG=p=>gf==="B"||p.g===gf;
   const sets=[["s","Sports leagues",LEAGUES,p=>p.x.leagues],...MANY.map(([k,label,list])=>[k,label,list,p=>p.x[k]]),...ONE.map(([k,label,list])=>[k,label,list,p=>p.x[k]==null?[]:[p.x[k]]])];
   const count=(s,i)=>people.filter(p=>inG(p)&&s[3](p).includes(i)).length;
   const opts=sets.map(s=>`<optgroup label="${esc(s[1])}">${s[2].map((v,i)=>`<option value="${s[0]}:${i}"${adm.pick===s[0]+":"+i?" selected":""}>${esc(v)} (${count(s,i)})</option>`).join("")}</optgroup>`).join("");
@@ -647,8 +653,8 @@ function adminView(){
   const men=people.filter(p=>p.g==="M").length, women=people.filter(p=>p.g==="F").length;
   return `<h2>Admin</h2><p class="mute" style="text-align:center">Only organisers see this tab. ${people.length} people with answers: ${men} male, ${women} female.</p>${status()}
   <div class="card adm-pick"><label class="mute">Interest<select data-adm="pick"><option value="">Choose a league, hobby or plan</option>${opts}</select></label>
-  <label class="mute">Gender<select data-adm="gender"><option value="M"${gf==="M"?" selected":""}>Male</option><option value="F"${gf==="F"?" selected":""}>Female</option></select></label></div>
-  ${sel?`<div class="row" style="justify-content:space-between;margin:18px 0 4px"><h3>${esc(sel[2][idx])} <span class="mute">(${list.length}, by Roll No)</span></h3>${list.length?`<button data-copy="${esc(list.map(p=>p.n+" - "+p.roll).join("\n"))}">Copy these names</button>`:""}</div>${list.map(row).join("")||`<div class="card"><p class="mute">Nobody has picked this yet.</p></div>`}`:`<p class="mute" style="text-align:center;margin-top:18px">Pick an interest to see who chose it.</p>`}
+  <label class="mute">Gender<select data-adm="gender"><option value="M"${gf==="M"?" selected":""}>Male</option><option value="F"${gf==="F"?" selected":""}>Female</option><option value="B"${gf==="B"?" selected":""}>Both</option></select></label></div>
+  ${sel?`<div class="row" style="justify-content:space-between;margin:18px 0 4px"><h3>${esc(sel[2][idx])} <span class="mute">(${list.length}, by Roll No)</span></h3>${list.length?`<button data-copy="${esc(sheet(list,sel,idx))}">Copy for Excel</button>`:""}</div>${list.map(row).join("")||`<div class="card"><p class="mute">Nobody has picked this yet.</p></div>`}`:`<p class="mute" style="text-align:center;margin-top:18px">Pick an interest to see who chose it.</p>`}
   <p><button id="adm-reload">Refresh</button></p>`;
 }
 function render(){
