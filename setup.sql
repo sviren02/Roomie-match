@@ -3,8 +3,8 @@
 
 create extension if not exists pgcrypto with schema extensions;
 
-create table public.settings (class_code text not null, admin_roll text);
-insert into public.settings values ('SPJ-023', '167');
+create table public.settings (class_code text not null);
+insert into public.settings values ('SPJ-023');
 
 create table public.profiles (
   roll         text primary key check (roll ~ '^[0-9]{3}$'),
@@ -17,7 +17,11 @@ create table public.profiles (
   declined     text[] not null default '{}',     -- roll numbers whose requests this person declined
   fails        int not null default 0,           -- wrong passcodes in a row
   locked_until timestamptz,
-  updated_at   timestamptz not null default now()
+  updated_date date not null default ((now() at time zone 'Asia/Kolkata')::date),     -- last save, India date
+  updated_time time(0) not null default ((now() at time zone 'Asia/Kolkata')::time(0)), -- last save, India time
+  login_count  int not null default 0,           -- times this person signed in (a sign-in, not a page refresh)
+  update_count int not null default 0,           -- times they saved their details after the first submit
+  is_admin     boolean not null default false    -- true = sees the Admin tab. Set it in Table Editor > profiles
 );
 
 -- No policies on purpose: the website cannot read or write the tables directly.
@@ -104,7 +108,7 @@ begin
     err := rm_mate_error(k, g, p_data);
     if err is not null then return jsonb_build_object('error', err); end if;
     -- gender is fixed after the first submission
-    update profiles set data = p_data || jsonb_build_object('roll', k, 'g', g), updated_at = now() where roll = k;
+    update profiles set data = p_data || jsonb_build_object('roll', k, 'g', g), updated_date = (now() at time zone 'Asia/Kolkata')::date, updated_time = (now() at time zone 'Asia/Kolkata')::time(0), update_count = update_count + 1 where roll = k;
   else
     if p_class is distinct from (select class_code from settings limit 1) then
       return jsonb_build_object('error', 'Wrong class code.');
@@ -114,8 +118,9 @@ begin
     if length(coalesce(p_pin, '')) < 6 then return jsonb_build_object('error', 'Use a passcode of 6 or more characters.'); end if;
     err := rm_mate_error(k, g, p_data);
     if err is not null then return jsonb_build_object('error', err); end if;
-    insert into profiles (roll, gender, pin_hash, passcode, data)
-    values (k, g, crypt(p_pin, gen_salt('bf')), p_pin, p_data || jsonb_build_object('roll', k, 'g', g));
+    -- Roll No 167 is the first organiser. Later organisers are made by ticking is_admin in the Table Editor.
+    insert into profiles (roll, gender, pin_hash, passcode, data, is_admin)
+    values (k, g, crypt(p_pin, gen_salt('bf')), p_pin, p_data || jsonb_build_object('roll', k, 'g', g), k = '167');
   end if;
   -- ticking "I already have a roommate" drops open requests to and from you (a recorded pair stays)
   if coalesce(p_data->>'taken', '') = 'true'
@@ -126,14 +131,17 @@ begin
 end $$;
 
 -- Your own entry, your requests, your roomie, and people of the same gender still in the pool.
-create function public.rm_load(p_roll text, p_pin text) returns jsonb
+-- p_login is true only for a real sign-in, so tab switches and background refreshes are not counted.
+create function public.rm_load(p_roll text, p_pin text, p_login boolean default false) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare k text := upper(trim(p_roll)); err text;
 begin
   err := rm_check(k, p_pin);
   if err is not null then return jsonb_build_object('error', err); end if;
+  if p_login then update profiles set login_count = login_count + 1 where roll = k; end if;
   return jsonb_build_object(
     'me',      (select data from profiles where roll = k),
+    'admin',   coalesce((select is_admin from profiles where roll = k), false),
     'wants',   (select wants from profiles where roll = k),
     'partner', (select jsonb_build_object('n', o.data->>'n', 'roll', o.roll, 'asked', m.leave_pair, 'theirs', o.leave_pair)
                 from profiles m join profiles o on o.roll = m.wants and o.wants = m.roll where m.roll = k),
@@ -241,18 +249,23 @@ language sql stable security definer set search_path = public as $$
   from one join profiles a on a.roll = one.ar;
 $$;
 
--- Organiser only: every entry, as the page shows it to a classmate (never passcodes).
--- Refuses any Roll No other than settings.admin_roll, and that one still needs its passcode.
+-- Organisers only: the About you answers of everyone (no habits, no passcodes, no dates of birth).
+-- Refuses any Roll No whose is_admin is not true, and an organiser still needs the passcode.
 create function public.rm_admin(p_roll text, p_pin text) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare k text := upper(trim(p_roll)); err text;
 begin
-  if k is distinct from (select admin_roll from settings limit 1) then
+  if not exists(select 1 from profiles where roll = k and is_admin) then
     return jsonb_build_object('error', 'Not allowed.');
   end if;
   err := rm_check(k, p_pin);
   if err is not null then return jsonb_build_object('error', err); end if;
-  return coalesce((select jsonb_agg(data || jsonb_build_object('roll', roll, 'g', gender) order by roll) from profiles), '[]'::jsonb);
+  return coalesce((select jsonb_agg(jsonb_build_object(
+      'n', data->>'n', 'g', gender, 'div', data->>'div', 'roll', roll,
+      'taken', coalesce(data->>'taken', '') = 'true',
+      'x', jsonb_build_object('hob', data->'x'->'hob', 'free', data->'x'->'free', 'during', data->'x'->'during',
+                              'leagues', data->'x'->'leagues', 'teams', data->'x'->'teams', 'post', data->'x'->'post'))
+      order by roll) from profiles), '[]'::jsonb);
 end $$;
 
 revoke execute on function public.rm_mate_error(text,text,jsonb) from public, anon, authenticated;
@@ -260,7 +273,8 @@ revoke execute on function public.rm_forget() from public, anon, authenticated;
 revoke execute on function public.rm_check(text,text) from public, anon, authenticated;
 revoke execute on function public.rm_is_locked(text) from public, anon, authenticated;
 grant execute on function public.rm_submit(text,text,text,jsonb) to anon;
-grant execute on function public.rm_load(text,text) to anon;
+revoke execute on function public.rm_load(text,text,boolean) from public, authenticated;
+grant execute on function public.rm_load(text,text,boolean) to anon;
 grant execute on function public.rm_match(text,text,text,text) to anon;
 grant execute on function public.rm_board() to anon;
 revoke execute on function public.rm_admin(text,text) from public, authenticated;

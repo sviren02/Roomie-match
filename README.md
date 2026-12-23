@@ -117,7 +117,7 @@ The score compares what people say about themselves. It helps you shortlist, but
 - Anyone who registers can see the details of everyone of the gender they chose. Gender and Roll No are not verified.
 - The Roomies page is public. It lists pairs in a Men section and a Women section side by side, with names and Roll Nos only, never answers or reasons.
 - The roommate you name is not verified. They can reject the claim, and the organiser can delete an entry that is wrong.
-- **The organiser can see every entry in full** (all answers, interests and date of birth) on the Admin tab, for both genders, to help form groups. It is the same view a classmate gets of their own gender, plus the other gender. Passcodes are never shown there.
+- **Organisers see only the About you answers** (hobbies, free time, plans, sports leagues and teams, plus name, Roll No, division and gender) on the Admin tab, to help form groups. They never see habits, cleanliness answers, dates of birth or passcodes there.
 - **The organiser can read every passcode** in the database, to help students who lose theirs. No page or public function returns it.
 - A generated passcode has only 1,000 possibilities for a given name. The lockout slows guessing and does not make it impossible.
 - Anyone who knows your Roll No can lock you out for 15 minutes by entering wrong passcodes.
@@ -125,15 +125,26 @@ The score compares what people say about themselves. It helps you shortlist, but
 
 ## For the organiser
 
-**The Admin tab.** Sign in with the organiser's Roll No (167 in the live copy) and a fourth tab, **4. Admin**, appears. No other Roll No sees it, and the database refuses to return the list to anyone else, even if they call it by hand. It has:
+**The Admin tab.** An entry whose `is_admin` flag is true sees a fourth tab, **4. Admin**, after signing in with its Roll No and passcode. For everyone else the tab is hidden, and the database refuses to return the list to any Roll No that is not flagged, even if someone calls it by hand. It has:
 
 - **One drop-down** with every sports league, hobby, way of spending free time, plan during the MBA and main plan after the MBA, each with the number of people who chose it. Pick one, for example IPL or Marketing, and everyone who chose it is listed.
 - **A Gender drop-down** (Male or Female). Men and women are never mixed in one list.
-- **One card per person**, sorted by Roll No, then division, then name: the name, a Roll No chip, a coloured division chip (A blue, B green, C purple) and, for sports, the team they back in amber.
-- **View full profile and answers** on every card, the same colour-coded tiles as Best match but without fit colours, because there is nobody to compare to. The interest you picked is green, and a dealbreaker is marked on its tile.
+- **One card per person**, sorted by Roll No, then division, then name: the name, a Roll No chip, a coloured division chip (A blue, B green, C purple) and, for sports, the team they back in amber. There is no full profile view, only what the selected interest needs.
 - **Copy these names**, to paste a list straight into a group chat.
 
-The organiser's Roll No is `settings.admin_roll` in the database. Register that Roll No yourself as soon as the site is live, because Roll Nos are first come, first served.
+**Who is an organiser.** The `is_admin` column in **Table Editor > profiles**. Roll No 167 is set to true. To add another organiser, tick `is_admin` on their row (or run `update public.profiles set is_admin = true where roll = '042';`). To remove one, untick it. The change applies the next time that person signs in, and their open Admin tab closes at the next refresh. A new entry with Roll No 167 is made an organiser automatically, which is why you should register 167 yourself as soon as the site is live: Roll Nos are first come, first served.
+
+**Activity columns.** Each row in `profiles` also records:
+
+| Column | What it holds |
+|---|---|
+| `updated_date` | The date of the last save, India time |
+| `updated_time` | The time of the last save, India time |
+| `login_count` | How many times the person signed in. Opening the page again with a saved session, switching tabs and the automatic refresh do not count, and neither do wrong passcodes |
+| `update_count` | How many times they saved their details after the first submit. A refused save does not count |
+| `is_admin` | True for organisers |
+
+So one session with a sign-in and three edits adds 1 to `login_count` and 3 to `update_count`.
 
 The rest is done in the Supabase dashboard of the project.
 
