@@ -66,7 +66,7 @@ Every path a student can take: signing in, naming an existing roommate, sending 
 
 | Area | Factors |
 |---|---|
-| Sleep | Bedtime, wake-up time, lights and screens, snoring, alarms |
+| Sleep | Bedtime, wake-up time (5 to 8 am, 8 to 11 am or after 11 am), lights and screens, snoring, alarms |
 | Study | Where you study, noise, late calls and group work |
 | Cleanliness | Tidiness, cleaning routine |
 | Room | Temperature, music and videos, vegetarian or non-vegetarian, food brought into the room, sharing belongings |
@@ -84,6 +84,11 @@ The form also asks for your date of birth (your age is worked out for you), lang
 - For some habits you also say the most you would accept in a roommate, and importance then measures how much you care that they stay within it. For example, a vegetarian can choose **Vegetarian only** and mark it **Dealbreaker**.
 - For the roommate who suits you, choosing the same option scores highest.
 - For the others, answers closer to yours score higher.
+- **What counts as a dealbreaker clash.** It depends on the kind of question:
+  - *Scale questions* (for example tidiness, bedtime, wake-up time, noise): a clash is an answer **two or more steps away from yours**, in either direction. If you are "Mostly tidy" and mark it a dealbreaker, "Spotless" and "Lived in" are one step away, so they do not clash (they just score a little lower than "Mostly tidy"). "Messy" is two steps away and does clash. Being tidier than you is not treated as better or worse, only as different.
+  - *Limit questions* (for example snoring, guests, smoking, diet): you say the most you would accept, and a clash is anyone **above** that limit. Anyone at or below it is fine. A vegetarian who sets the limit at "Vegetarian only" clashes with anyone who eats non-veg.
+  - *Roommate type* ("the kind of roommate that suits you"): any different answer clashes.
+  - Both directions are checked, using each person's own importance settings, so you can clash with someone who does not clash with you.
 - Fit is checked in both directions: how well they suit you, and how well you suit them. The score is 70% the average of the two and 30% the lower one, so a one-sided match does not look better than it is.
 - A clash on a dealbreaker flags the person and ranks them below everyone without one.
 - **Common ground makes up 30% of the score, and lifestyle fit the other 70%.** You earn points for everything you share:
