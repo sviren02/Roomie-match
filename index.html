@@ -122,18 +122,15 @@ const Q=[
 ["calls","Study and MBA life","Calls and group work","Late calls, mock interviews or group work in the room?",["Rarely","A few times a week","Almost daily"],"t",2,"Take long calls outside after midnight; warn each other before interviews."],
 ["tidy","Cleanliness","Tidiness","How tidy is your side of the room?",["Spotless","Mostly tidy","Lived in","Messy"],"s",3,"Each side is your own; shared floor and table stay clear."],
 ["clean","Cleanliness","Cleaning routine","How often do you clean the room and bathroom?",["Every few days","Weekly","Every two weeks","Rarely"],"s",2,"Write a weekly rota and stick it on the door."],
-["temp","Room","Temperature","What room temperature do you like?",["Cold, AC on","Moderate","Warm, fan only"],"s",2,"Fix one AC setting and how you split the electricity bill."],
 ["music","Room","Music and videos","How do you play music and videos?",["Always headphones","Speaker sometimes","Speaker often"],"t",2,"Speaker only when the other person is out or says yes."],
 ["diet","Room","Vegetarian or non-vegetarian","Are you vegetarian or non-vegetarian?",["Vegetarian","Non-vegetarian"],"t",2,"Agree whether non-veg food comes into the room, and keep utensils separate if needed.",["Vegetarian only","Fine with both"]],
 ["food","Room","Food in the room","What food do you bring into the room?",["Little or nothing","Vegetarian snacks and meals","Anything, including non-veg or strong smells"],"t",1,"Clear leftovers the same day."],
 ["share","Room","Sharing things","How do you feel about sharing belongings?",["Prefer not to","Ask me first","Help yourself"],"s",1,"Say which items are off limits."],
 ["guests","People","Friends in the room","How often will friends come over?",["Rarely","Weekly","Almost daily"],"t",2,"Text before bringing people; no groups after quiet hours."],
-["over","People","Overnight guests","How often will someone stay over (where hostel rules allow)?",["Never","Occasionally","Often"],"t",2,"Ask the day before; either person can say no."],
 ["social","People","Social energy","In the room, you are usually...",["Quiet, recharging","A mix","Chatty and social"],"s",1,"A headphones-on signal means do not disturb."],
 ["suit","People","The roommate who suits you","What kind of roommate do you think will suit your personality?",["Calm and quiet, gives me space","Friendly and easy-going","Outgoing, brings energy","Disciplined and focused","A close friend I can talk to"],"n",2,"Say what you hope for, so nobody feels ignored or crowded."],
 ["weekend","People","Weekends","Where are you on most weekends?",["Away or home","Mixed","In the room"],"s",0,"Share weekend plans early."],
 ["smokes","Habits","Smoking and vaping","Do you smoke or vape?",["No","Yes"],"t",3,"Be upfront about smoking or vaping before you agree to share.",["Non-smoker only","A smoker is fine"]],
-["smokeat","Habits","Where smoking or vaping happens","If you smoke or vape, where do you prefer to do it?",["I do not smoke or vape","Outside the building","Balcony or window","Inside the room"],"t",2,"Agree exactly where it is and is not okay.",["Not at all","Only outside the building","Up to the balcony or window","Inside the room is fine"]],
 ["drink","Habits","Drinking","Do you drink?",["Never","Socially, outside","Often, including in room"],"t",2,"Agree what is acceptable in the room and on campus rules."],
 ["conflict","Living together","Handling disagreements","When something bothers you, you...",["Say it right away","Raise it after cooling off","Tend to stay silent"],"s",2,"Hold a 15-minute check-in once a month."],
 ["money","Living together","Shared expenses","How do you like to split shared costs?",["Exact to the rupee","Roughly even","Relaxed, take turns"],"s",1,"Track shared spends in one app and settle monthly."]
@@ -437,7 +434,6 @@ function missing(p){
   need(p.town.trim()&&p.town!=="Other","Hometown");
   if(p.dob){const a=+ageOf(p);need(validDob(p.dob)&&a>=16&&a<=70,"Date of birth (age 16 to 70)")}
   if(p.exp.trim())need(/^\d{1,2}(\.\d)?$/.test(p.exp.trim()),"Work experience as a number of years");
-  need(!(p.a.smokes===1&&p.a.smokeat===0),"Where you smoke or vape");
   for(const q of Q)need(p.a[q[0]]!=null&&(q[5]!=="t"||p.t[q[0]]!=null),q[2]);
   for(const [k,label] of MANY)need(x[k].length,label);
   need(x.leagues.length,"Favourite sports leagues");
@@ -708,9 +704,7 @@ $("view").addEventListener("input",e=>{
   else if(el.id==="f-mate-n")p.mate.n=el.value.slice(0,40);
   else if(el.id==="f-mate-roll")p.mate.roll=el.value;
   else if(el.dataset.k){if(el.value==="")delete p[el.dataset.k][el.dataset.q];else p[el.dataset.k][el.dataset.q]=+el.value;
-    if(el.id==="a-smokes"){   // a non-smoker has no smoking place
-      if(p.a.smokes===0)p.a.smokeat=0;else if(p.a.smokeat===0)delete p.a.smokeat;
-      $("a-smokeat").value=p.a.smokeat??""}}
+}
   else return;
   save();
 });

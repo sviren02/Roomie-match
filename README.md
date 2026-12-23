@@ -69,9 +69,9 @@ Every path a student can take: signing in, naming an existing roommate, sending 
 | Sleep | Bedtime, wake-up time (5 to 8 am, 8 to 11 am or after 11 am), lights and screens, snoring, alarms |
 | Study | Where you study, noise, late calls and group work |
 | Cleanliness | Tidiness, cleaning routine |
-| Room | Temperature, music and videos, vegetarian or non-vegetarian, food brought into the room, sharing belongings |
-| People | Friends visiting, overnight guests, social energy, the kind of roommate who suits you, weekends |
-| Habits | Whether you smoke or vape, where you do it, drinking |
+| Room | Music and videos, vegetarian or non-vegetarian, food brought into the room, sharing belongings |
+| People | Friends visiting, social energy, the kind of roommate who suits you, weekends |
+| Habits | Whether you smoke or vape, drinking |
 | Living together | Handling disagreements, splitting expenses |
 | Preferences | Division (A, B or C) and hometown |
 | About you | Hobbies, how you spend free time, plans during the MBA, main plan after the MBA, sports leagues and teams (these earn common-ground points) |
