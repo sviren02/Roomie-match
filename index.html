@@ -100,6 +100,7 @@ button.info:active{transform:none}
   <button id="t-me">1. My details</button>
   <button id="t-res">2. Best match</button>
   <button id="t-board">3. Roomies</button>
+  <button id="t-admin" hidden>4. Admin</button>
 </nav>
 <div id="view"></div>
 </main>
@@ -266,6 +267,9 @@ let session=read("sessionStorage","rm-session",null);
 let P=clean(read("localStorage","rm-draft",null)||read("localStorage",KEY,{}).me);
 let seen="", turn=0, links={wants:null,partner:null,incoming:[]}, board=null, armed="", pool=null, mine=null, tab="me", note="", ok="", busy=false;
 const cred={pin:session?.pin||"",cls:"",sroll:"",spin:""};
+const ADMIN="167", isAdmin=()=>!!session&&session.roll===ADMIN;
+let adm={rows:null,sport:"",group:"",gender:""};
+const loadAdmin=()=>run(async()=>{const r=await api("rm_admin",{p_roll:session.roll,p_pin:session.pin});if(!Array.isArray(r))return r.error||"Could not load the list.";adm.rows=r.map(clean)});
 const save=()=>write("localStorage","rm-draft",P);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
@@ -329,6 +333,11 @@ function demo(fn,a){
   const partnerOf=v=>!v?.wants?null:sample(v.wants)||(db["r:"+v.wants]?.wants===v.data.roll?db["r:"+v.wants].data:null);
   const claimers=r=>Object.values(db).filter(x=>x.data.taken&&x.data.mate?.roll===r&&x.data.roll!==r);
   const locked=v=>!!(v.data.taken||partnerOf(v)||claimers(v.data.roll).length);
+  if(fn==="rm_admin"){
+    if(a.p_roll!=="167")return {error:"Not allowed."};
+    const rows=[...Object.values(db).map(v=>v.data),...all].map(d=>({n:d.n,g:d.g,div:d.div,roll:d.roll,taken:!!d.taken,x:{hob:d.x.hob,free:d.x.free,during:d.x.during,leagues:d.x.leagues,teams:d.x.teams,post:d.x.post}}));
+    return rows;
+  }
   if(fn==="rm_board"){
     const who=d=>({n:d.n,roll:d.roll,g:d.g}), pairs=[], seen=new Set();
     const add=(d,m)=>{if(seen.has(d.roll))return;seen.add(d.roll);if(m)seen.add(m.roll);pairs.push({...who(d),mate:m?who(m):null})};
@@ -483,6 +492,7 @@ const loadBoard=()=>run(async()=>{
 async function refresh(){
   if(busy||document.hidden||(tab!=="board"&&!session))return;
   const at=turn, on=tab, who=session;
+  if(on==="admin"){const a=await api("rm_admin",{p_roll:who.roll,p_pin:who.pin});if(at!==turn||on!==tab||who!==session)return;if(Array.isArray(a)&&JSON.stringify(a.map(clean))!==JSON.stringify(adm.rows)){adm.rows=a.map(clean);render()}return}
   const r=await api(on==="board"?"rm_board":"rm_load",on==="board"?{}:{p_roll:who.roll,p_pin:who.pin});
   if(at!==turn||on!==tab||who!==session)return;   // the user did something meanwhile
   if(r.error){if(session&&lockedOut(r.error))kick(r.error);return}
@@ -496,7 +506,7 @@ document.addEventListener("visibilitychange",refresh);
 function signOut(){
   turn++;
   links={wants:null,partner:null,incoming:[]};armed=alarm="";
-  session=pool=null;P=blank();Object.assign(cred,{pin:"",cls:"",sroll:"",spin:""});note=ok="";
+  session=pool=null;adm.rows=null;if(tab==="admin")tab="me";P=blank();Object.assign(cred,{pin:"",cls:"",sroll:"",spin:""});note=ok="";
   try{sessionStorage.removeItem("rm-session");localStorage.removeItem("rm-draft");localStorage.removeItem(KEY)}catch(e){}
   render();
 }
@@ -612,18 +622,46 @@ function boardView(){
   const part=(g,title)=>{const l=(board||[]).filter(x=>x.g===g);return `<section><h2>${title} (${l.length})</h2><div class="card">${busy?"Loading...":l.map(row).join("")||"No roomies yet."}</div></section>`};
   return `<h2>Roomies</h2><p class="mute">These people are out of the pool.</p>${status()}`+`<div class="cols">${part("M","Men")+part("F","Women")}</div>`+`<p><button id="reload">Refresh</button></p>`;
 }
+// ---- Admin tab: only the organiser's Roll No sees it, and the database refuses anyone else ----
+function adminView(){
+  if(!isAdmin())return "";
+  if(busy||!adm.rows)return `<div class="card">${busy?"Loading everyone...":""}${status()}<p><button id="adm-reload">Try again</button></p></div>`;
+  const people=adm.rows.filter(p=>!p.taken), gf=adm.gender, inG=p=>!gf||p.g===gf;
+  const sets=[...MANY.map(([k,label,list])=>[k,label,list,p=>p.x[k]]),...ONE.map(([k,label,list])=>[k,label,list,p=>p.x[k]==null?[]:[p.x[k]]])];
+  const line=(p,extra)=>`<div class="row q"><span style="flex:1;min-width:0"><b>${esc(p.n)}</b> - ${esc(p.roll)}${p.div?` &middot; Div ${esc(p.div)}`:""}${extra?` &middot; ${esc(extra)}`:""}</span><span class="pill">${p.g==="F"?"Women":"Men"}</span></div>`;
+  const copy=l=>l.length?`<p><button data-copy="${esc(l.map(p=>p.n+" - "+p.roll).join("\n"))}">Copy these names</button></p>`:"";
+  const box=(title,l,rows)=>`<div class="card"><h3>${title} (${l.length})</h3>${rows||`<p class="mute">Nobody yet.</p>`}${copy(l)}</div>`;
+  // sports
+  const sp=adm.sport===""?-1:+adm.sport, inSport=i=>people.filter(p=>inG(p)&&p.x.leagues.includes(i));
+  const spOpts=LEAGUES.map((l,i)=>`<option value="${i}"${sp===i?" selected":""}>${esc(l)} (${inSport(i).length})</option>`).join("");
+  const spList=sp<0?"":(l=>box(esc(LEAGUES[sp]),l,l.map(p=>line(p,sp===NOSPORT?"":p.x.teams[sp]?"Backs "+p.x.teams[sp]:"")).join("")))(inSport(sp));
+  // About you groups
+  const [gk,gi]=adm.group===""?["",-1]:adm.group.split(":"), gs=sets.find(s=>s[0]===gk), gn=+gi;
+  const inGroup=(s,i)=>people.filter(p=>inG(p)&&s[3](p).includes(i));
+  const grOpts=sets.map(s=>`<optgroup label="${esc(s[1])}">${s[2].map((v,i)=>`<option value="${s[0]}:${i}"${gs&&gs===s&&gn===i?" selected":""}>${esc(v)} (${inGroup(s,i).length})</option>`).join("")}</optgroup>`).join("");
+  const grList=!gs?"":(l=>box(esc(gs[2][gn]),l,l.map(p=>line(p)).join("")))(inGroup(gs,gn));
+  const men=people.filter(p=>p.g==="M").length, women=people.filter(p=>p.g==="F").length;
+  return `<h2>Admin</h2><p class="mute" style="text-align:center">Only Roll No ${esc(ADMIN)} sees this tab. ${people.length} people with answers: ${men} men, ${women} women.</p>${status()}
+  <div class="card"><label class="mute">Show<br><select data-adm="gender"><option value="">Men and women</option><option value="M"${gf==="M"?" selected":""}>Men only</option><option value="F"${gf==="F"?" selected":""}>Women only</option></select></label></div>
+  <h2>Sports</h2><div class="card"><label class="mute">Favourite league<br><select data-adm="sport"><option value="">Choose a league</option>${spOpts}</select></label></div>${spList}
+  <h2>About you groups</h2><div class="card"><p class="mute">Hobbies, free time and plans, from the About you answers only.</p><label class="mute">Interest<br><select data-adm="group"><option value="">Choose an interest</option>${grOpts}</select></label></div>${grList}
+  <p><button id="adm-reload">Refresh</button></p>`;
+}
 function render(){
-  for(const t of ["me","res","board"])$("t-"+t).setAttribute("aria-pressed",t===tab);
-  $("view").innerHTML=(LIVE?"":`<p class="warn"><b>Demo mode.</b> Entries are saved only on this device, and the "Example" people are made up.</p>`)+(alarm?`<p class="bad" role="alert">${esc(alarm)}</p>`:"")+(tab==="me"?meView():tab==="res"?resView():boardView());
+  for(const t of ["me","res","board","admin"])$("t-"+t).setAttribute("aria-pressed",t===tab);
+  $("t-admin").hidden=!isAdmin();
+  $("view").innerHTML=(LIVE?"":`<p class="warn"><b>Demo mode.</b> Entries are saved only on this device, and the "Example" people are made up.</p>`)+(alarm?`<p class="bad" role="alert">${esc(alarm)}</p>`:"")+(tab==="me"?meView():tab==="res"?resView():tab==="admin"?adminView():boardView());
 }
 function go(t){
   turn++;tab=t;note=ok=alarm="";armed="";
-  if(t==="board")loadBoard();
+  if(t==="admin"){if(isAdmin())loadAdmin();else{tab="me";render()}}
+  else if(t==="board")loadBoard();
   else if(t==="res"&&session)run(()=>load(session.roll,session.pin));else render();
 }
-for(const t of ["me","res","board"])$("t-"+t).onclick=()=>go(t);
+for(const t of ["me","res","board","admin"])$("t-"+t).onclick=()=>go(t);
 $("view").addEventListener("input",e=>{
   const el=e.target,p=P;
+  if(el.dataset.adm){adm[el.dataset.adm]=el.value;render();return}
   if(el.id==="d-roll"||el.id==="c-sroll"||el.id==="f-mate-roll"){const v=el.value.replace(/\D/g,"").slice(0,3);if(v!==el.value)el.value=v}
   if(el.dataset.cred){cred[el.dataset.cred]=el.value;return}
   if(el.dataset.many){const k=el.dataset.many,v=+el.value;p.x[k]=el.checked?[...p.x[k],v]:p.x[k].filter(i=>i!==v)}
@@ -661,6 +699,8 @@ $("view").addEventListener("click",e=>{
   else if(b.id==="out")signOut();
   else if(b.id==="again")go("res");
   else if(b.id==="reload")loadBoard();
+  else if(b.id==="adm-reload")loadAdmin();
+  else if(b.dataset.copy!==undefined){(navigator.clipboard?navigator.clipboard.writeText(b.dataset.copy):Promise.reject()).then(()=>{ok="Copied. Paste it into your group chat.";render()},()=>{note="Could not copy. Select the names and copy them by hand.";render()})}
   else if(b.dataset.prof){const k=b.dataset.prof;openProf.has(k)?openProf.delete(k):openProf.add(k);render()}
   else if(b.dataset.act){
     const key=b.dataset.act+":"+b.dataset.roll;

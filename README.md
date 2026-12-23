@@ -117,6 +117,7 @@ The score compares what people say about themselves. It helps you shortlist, but
 - Anyone who registers can see the details of everyone of the gender they chose. Gender and Roll No are not verified.
 - The Roomies page is public. It lists pairs in a Men section and a Women section side by side, with names and Roll Nos only, never answers or reasons.
 - The roommate you name is not verified. They can reject the claim, and the organiser can delete an entry that is wrong.
+- **The organiser can see everyone's About you answers** (hobbies, free time, plans, sports leagues and teams) on the Admin tab, men and women together, to help form groups. The Admin tab never shows habits, cleanliness answers, dates of birth or passcodes.
 - **The organiser can read every passcode** in the database, to help students who lose theirs. No page or public function returns it.
 - A generated passcode has only 1,000 possibilities for a given name. The lockout slows guessing and does not make it impossible.
 - Anyone who knows your Roll No can lock you out for 15 minutes by entering wrong passcodes.
@@ -124,7 +125,16 @@ The score compares what people say about themselves. It helps you shortlist, but
 
 ## For the organiser
 
-All of these are done in the Supabase dashboard of the project.
+**The Admin tab.** Sign in with the organiser's Roll No (167 in the live copy) and a fourth tab, **4. Admin**, appears. No other Roll No sees it, and the database refuses to return the list to anyone else, even if they call it by hand. It has:
+
+- **A men and women filter** that applies to everything below.
+- **Sports:** pick a league (for example IPL) to list everyone who follows it, with the team they back. The number beside each league is how many people picked it.
+- **About you groups:** one drop-down with every hobby, way of spending free time, plan during the MBA and main plan after the MBA, for example Marketing. Pick one to list everyone who chose it.
+- **Copy these names**, to paste a list straight into a group chat.
+
+Only About you answers are used here. The organiser's Roll No is `settings.admin_roll` in the database. Register that Roll No yourself as soon as the site is live, because Roll Nos are first come, first served.
+
+The rest is done in the Supabase dashboard of the project.
 
 - **See the data:** open **Table Editor**. `profiles` holds the entries and `settings` holds the class code.
 - **Forgotten passcode:** open **Table Editor > profiles** and read the `passcode` column for their Roll No. Check it is really them first. A blank means the entry predates this column; it fills in the next time they sign in, or you can set a new one in the SQL Editor:

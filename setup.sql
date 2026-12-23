@@ -3,8 +3,8 @@
 
 create extension if not exists pgcrypto with schema extensions;
 
-create table public.settings (class_code text not null);
-insert into public.settings values ('SPJ-023');
+create table public.settings (class_code text not null, admin_roll text);
+insert into public.settings values ('SPJ-023', '167');
 
 create table public.profiles (
   roll         text primary key check (roll ~ '^[0-9]{3}$'),
@@ -241,6 +241,25 @@ language sql stable security definer set search_path = public as $$
   from one join profiles a on a.roll = one.ar;
 $$;
 
+-- Organiser only: everyone's About you answers (no habits, no passcodes, no dates of birth).
+-- Refuses any Roll No other than settings.admin_roll, and that one still needs its passcode.
+create function public.rm_admin(p_roll text, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare k text := upper(trim(p_roll)); err text;
+begin
+  if k is distinct from (select admin_roll from settings limit 1) then
+    return jsonb_build_object('error', 'Not allowed.');
+  end if;
+  err := rm_check(k, p_pin);
+  if err is not null then return jsonb_build_object('error', err); end if;
+  return coalesce((select jsonb_agg(jsonb_build_object(
+      'n', data->>'n', 'g', gender, 'div', data->>'div', 'roll', roll,
+      'taken', coalesce(data->>'taken', '') = 'true',
+      'x', jsonb_build_object('hob', data->'x'->'hob', 'free', data->'x'->'free', 'during', data->'x'->'during',
+                              'leagues', data->'x'->'leagues', 'teams', data->'x'->'teams', 'post', data->'x'->'post'))
+      order by roll) from profiles), '[]'::jsonb);
+end $$;
+
 revoke execute on function public.rm_mate_error(text,text,jsonb) from public, anon, authenticated;
 revoke execute on function public.rm_forget() from public, anon, authenticated;
 revoke execute on function public.rm_check(text,text) from public, anon, authenticated;
@@ -249,3 +268,5 @@ grant execute on function public.rm_submit(text,text,text,jsonb) to anon;
 grant execute on function public.rm_load(text,text) to anon;
 grant execute on function public.rm_match(text,text,text,text) to anon;
 grant execute on function public.rm_board() to anon;
+revoke execute on function public.rm_admin(text,text) from public, authenticated;
+grant execute on function public.rm_admin(text,text) to anon;
