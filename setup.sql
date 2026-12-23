@@ -241,7 +241,7 @@ language sql stable security definer set search_path = public as $$
   from one join profiles a on a.roll = one.ar;
 $$;
 
--- Organiser only: everyone's About you answers (no habits, no passcodes, no dates of birth).
+-- Organiser only: every entry, as the page shows it to a classmate (never passcodes).
 -- Refuses any Roll No other than settings.admin_roll, and that one still needs its passcode.
 create function public.rm_admin(p_roll text, p_pin text) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
@@ -252,12 +252,7 @@ begin
   end if;
   err := rm_check(k, p_pin);
   if err is not null then return jsonb_build_object('error', err); end if;
-  return coalesce((select jsonb_agg(jsonb_build_object(
-      'n', data->>'n', 'g', gender, 'div', data->>'div', 'roll', roll,
-      'taken', coalesce(data->>'taken', '') = 'true',
-      'x', jsonb_build_object('hob', data->'x'->'hob', 'free', data->'x'->'free', 'during', data->'x'->'during',
-                              'leagues', data->'x'->'leagues', 'teams', data->'x'->'teams', 'post', data->'x'->'post'))
-      order by roll) from profiles), '[]'::jsonb);
+  return coalesce((select jsonb_agg(data || jsonb_build_object('roll', roll, 'g', gender) order by roll) from profiles), '[]'::jsonb);
 end $$;
 
 revoke execute on function public.rm_mate_error(text,text,jsonb) from public, anon, authenticated;

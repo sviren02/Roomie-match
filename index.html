@@ -79,6 +79,11 @@ button.link:active{transform:none}
 .tile em{display:block;font-style:normal;font-size:.7rem;color:var(--mute)}
 .tile.g{background:#e3f6ea;border-color:#8fd3a8}.tile.r{background:#fde8e6;border-color:#eba29b}.tile.y{background:#fff5dc;border-color:#ecd08a}
 .tile.g small,.tile.r small,.tile.y small{color:inherit;opacity:.75}
+.adm-pick{display:flex;gap:12px;flex-wrap:wrap}.adm-pick label{flex:1 1 220px;display:flex;flex-direction:column;gap:4px;font-size:.8rem}.adm-pick select{color:var(--ink);font-size:.95rem;width:100%}
+.adm .av{width:44px;height:44px;font-size:18px;border-width:2px;box-shadow:none}.adm h3{margin:0}
+.chips2{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.chip{border-radius:99px;padding:2px 11px;font-size:.82rem;font-weight:600;border:1.6px solid transparent}
+.chip.roll{background:#fff;border-color:var(--line);color:var(--ink)}.chip.plain{background:#fff;border-color:var(--line);color:var(--mute)}
+.chip.divA{background:#e3efff;color:#1f5fbf}.chip.divB{background:#dff5ea;color:#15734a}.chip.divC{background:#efe9ff;color:#5a3fb5}.chip.team{background:#fff0c7;color:#8a5700}
 .sum .g{background:#e3f6ea;color:var(--good)}.sum .r{background:#fde8e6;color:var(--bad)}.sum .y{background:#fff5dc;color:var(--warn)}
 .tile.d::after{content:"Dealbreaker";display:block;font-size:.68rem;font-weight:700;color:var(--bad)}
 button.info{width:18px;height:18px;padding:0;flex:none;border-radius:50%;box-shadow:none;border-color:var(--edge);color:var(--edge);font:700 12px/1 Georgia,serif;cursor:help}
@@ -268,7 +273,7 @@ let P=clean(read("localStorage","rm-draft",null)||read("localStorage",KEY,{}).me
 let seen="", turn=0, links={wants:null,partner:null,incoming:[]}, board=null, armed="", pool=null, mine=null, tab="me", note="", ok="", busy=false;
 const cred={pin:session?.pin||"",cls:"",sroll:"",spin:""};
 const ADMIN="167", isAdmin=()=>!!session&&session.roll===ADMIN;
-let adm={rows:null,sport:"",group:"",gender:""};
+let adm={rows:null,pick:"",gender:"M"};
 const loadAdmin=()=>run(async()=>{const r=await api("rm_admin",{p_roll:session.roll,p_pin:session.pin});if(!Array.isArray(r))return r.error||"Could not load the list.";adm.rows=r.map(clean)});
 const save=()=>write("localStorage","rm-draft",P);
 const $=id=>document.getElementById(id);
@@ -623,28 +628,49 @@ function boardView(){
   return `<h2>Roomies</h2><p class="mute">These people are out of the pool.</p>${status()}`+`<div class="cols">${part("M","Men")+part("F","Women")}</div>`+`<p><button id="reload">Refresh</button></p>`;
 }
 // ---- Admin tab: only the organiser's Roll No sees it, and the database refuses anyone else ----
+const byRoll=(a,b)=>String(a.roll).localeCompare(String(b.roll))||String(a.div).localeCompare(String(b.div))||String(a.n).localeCompare(String(b.n));
+// The same tiles as Best match, without the fit colours (there is nobody to compare to). The chosen interest is green.
+function adminProfile(c,hl){
+  const tile=(k,v,cls="",extra="")=>`<div class="tile ${cls}"><small>${k}</small><span>${v}</span>${extra}</div>`;
+  const tiles=a=>`<div class="tiles">${a.join("")}</div>`;
+  let h=`<div class="prof"><h4>Details</h4>`+tiles([["Division",c.div],["Roll No",c.roll],["Age",ageOf(c)],["Hometown",c.town],["Languages",c.lang],["Before the MBA",c.work],["Experience",c.exp&&c.exp+" yrs"],["Worked at",c.co]]
+    .filter(([,v])=>v).map(([k,v])=>tile(k,esc(v))));
+  const body=[];let g="",cur=[];
+  const flush=()=>{if(cur.length)body.push(`<h4>${g}</h4>`+tiles(cur));cur=[]};
+  for(const q of Q){
+    if(q[1]!==g){flush();g=q[1]}
+    const id=q[0];
+    if(c.a[id]==null){cur.push(tile(esc(q[2]),"Not answered"));continue}
+    const tol=q[5]==="t"&&c.t[id]!=null?`<em>accepts: ${esc((q[8]||q[4])[c.t[id]])}</em>`:"";
+    cur.push(tile(esc(q[2]),esc(q[4][c.a[id]]),c.w[id]===3?"d":"",tol));
+  }
+  flush();
+  h+=body.join("")+`<h4>About them</h4>`;
+  const on=(k,i)=>hl&&hl.k===k&&hl.i===i?"g":"";
+  for(const [k,label,l] of MANY)h+=`<p class="mute" style="margin:6px 0 4px">${label}</p><div class="tiles">${c.x[k].length?c.x[k].map(v=>`<div class="tile ${on(k,v)}"><span>${esc(l[v])}</span></div>`).join(""):`<div class="tile">Nothing chosen</div>`}</div>`;
+  h+=`<p class="mute" style="margin:6px 0 4px">Sports leagues</p><div class="tiles">${c.x.leagues.length?c.x.leagues.map(l=>`<div class="tile ${on("s",l)}"><span>${esc(LEAGUES[l])}</span>${c.x.teams[l]?`<em>${esc(c.x.teams[l])}</em>`:""}</div>`).join(""):`<div class="tile">Nothing chosen</div>`}</div>`;
+  h+=`<div class="tiles" style="margin-top:8px">`+ONE.map(([k,label,l])=>tile(label,c.x[k]==null?"Not answered":esc(l[c.x[k]]),on(k,c.x[k]))).join("")+(c.x.note?tile("Anything else",esc(c.x.note)):"")+`</div>`;
+  return h+`</div>`;
+}
 function adminView(){
   if(!isAdmin())return "";
   if(busy||!adm.rows)return `<div class="card">${busy?"Loading everyone...":""}${status()}<p><button id="adm-reload">Try again</button></p></div>`;
-  const people=adm.rows.filter(p=>!p.taken), gf=adm.gender, inG=p=>!gf||p.g===gf;
-  const sets=[...MANY.map(([k,label,list])=>[k,label,list,p=>p.x[k]]),...ONE.map(([k,label,list])=>[k,label,list,p=>p.x[k]==null?[]:[p.x[k]]])];
-  const line=(p,extra)=>`<div class="row q"><span style="flex:1;min-width:0"><b>${esc(p.n)}</b> - ${esc(p.roll)}${p.div?` &middot; Div ${esc(p.div)}`:""}${extra?` &middot; ${esc(extra)}`:""}</span><span class="pill">${p.g==="F"?"Women":"Men"}</span></div>`;
-  const copy=l=>l.length?`<p><button data-copy="${esc(l.map(p=>p.n+" - "+p.roll).join("\n"))}">Copy these names</button></p>`:"";
-  const box=(title,l,rows)=>`<div class="card"><h3>${title} (${l.length})</h3>${rows||`<p class="mute">Nobody yet.</p>`}${copy(l)}</div>`;
-  // sports
-  const sp=adm.sport===""?-1:+adm.sport, inSport=i=>people.filter(p=>inG(p)&&p.x.leagues.includes(i));
-  const spOpts=LEAGUES.map((l,i)=>`<option value="${i}"${sp===i?" selected":""}>${esc(l)} (${inSport(i).length})</option>`).join("");
-  const spList=sp<0?"":(l=>box(esc(LEAGUES[sp]),l,l.map(p=>line(p,sp===NOSPORT?"":p.x.teams[sp]?"Backs "+p.x.teams[sp]:"")).join("")))(inSport(sp));
-  // About you groups
-  const [gk,gi]=adm.group===""?["",-1]:adm.group.split(":"), gs=sets.find(s=>s[0]===gk), gn=+gi;
-  const inGroup=(s,i)=>people.filter(p=>inG(p)&&s[3](p).includes(i));
-  const grOpts=sets.map(s=>`<optgroup label="${esc(s[1])}">${s[2].map((v,i)=>`<option value="${s[0]}:${i}"${gs&&gs===s&&gn===i?" selected":""}>${esc(v)} (${inGroup(s,i).length})</option>`).join("")}</optgroup>`).join("");
-  const grList=!gs?"":(l=>box(esc(gs[2][gn]),l,l.map(p=>line(p)).join("")))(inGroup(gs,gn));
+  const people=adm.rows.filter(p=>!p.taken).sort(byRoll), gf=adm.gender==="F"?"F":"M", inG=p=>p.g===gf;
+  const sets=[["s","Sports leagues",LEAGUES,p=>p.x.leagues],...MANY.map(([k,label,list])=>[k,label,list,p=>p.x[k]]),...ONE.map(([k,label,list])=>[k,label,list,p=>p.x[k]==null?[]:[p.x[k]]])];
+  const count=(s,i)=>people.filter(p=>inG(p)&&s[3](p).includes(i)).length;
+  const opts=sets.map(s=>`<optgroup label="${esc(s[1])}">${s[2].map((v,i)=>`<option value="${s[0]}:${i}"${adm.pick===s[0]+":"+i?" selected":""}>${esc(v)} (${count(s,i)})</option>`).join("")}</optgroup>`).join("");
+  const [pk,pi]=adm.pick.split(":"), sel=sets.find(s=>s[0]===pk), idx=+pi;
+  const list=sel?people.filter(p=>inG(p)&&sel[3](p).includes(idx)):[];
+  const row=(p,i)=>{
+    const n=esc(p.n||"Unnamed"), key="A"+p.roll, open=openProf.has(key), team=sel[0]==="s"&&idx!==NOSPORT?p.x.teams[idx]:"";
+    return `<div class="card adm"><div class="row"><span class="av c${i%6}" aria-hidden="true">${esc(Array.from((p.n||"?").replace(/^Example: /,"")||"?")[0].toUpperCase())}</span><div style="flex:1;min-width:0"><h3>${n}</h3>
+    <div class="chips2"><span class="chip roll">Roll ${esc(p.roll)}</span>${p.div?`<span class="chip div${esc(p.div)}">Div ${esc(p.div)}</span>`:""}${sel[0]==="s"&&idx!==NOSPORT?`<span class="chip team">${team?esc(team):"No team named"}</span>`:""}<span class="chip plain">${p.g==="F"?"Female":"Male"}</span></div></div></div>
+    <p><button class="link" data-prof="${key}" aria-expanded="${open}">${open?"Hide":"View"} ${n}'s full profile and answers</button></p>${open?adminProfile(p,{k:sel[0],i:idx}):""}</div>`};
   const men=people.filter(p=>p.g==="M").length, women=people.filter(p=>p.g==="F").length;
-  return `<h2>Admin</h2><p class="mute" style="text-align:center">Only Roll No ${esc(ADMIN)} sees this tab. ${people.length} people with answers: ${men} men, ${women} women.</p>${status()}
-  <div class="card"><label class="mute">Show<br><select data-adm="gender"><option value="">Men and women</option><option value="M"${gf==="M"?" selected":""}>Men only</option><option value="F"${gf==="F"?" selected":""}>Women only</option></select></label></div>
-  <h2>Sports</h2><div class="card"><label class="mute">Favourite league<br><select data-adm="sport"><option value="">Choose a league</option>${spOpts}</select></label></div>${spList}
-  <h2>About you groups</h2><div class="card"><p class="mute">Hobbies, free time and plans, from the About you answers only.</p><label class="mute">Interest<br><select data-adm="group"><option value="">Choose an interest</option>${grOpts}</select></label></div>${grList}
+  return `<h2>Admin</h2><p class="mute" style="text-align:center">Only Roll No ${esc(ADMIN)} sees this tab. ${people.length} people with answers: ${men} male, ${women} female.</p>${status()}
+  <div class="card adm-pick"><label class="mute">Interest<select data-adm="pick"><option value="">Choose a league, hobby or plan</option>${opts}</select></label>
+  <label class="mute">Gender<select data-adm="gender"><option value="M"${gf==="M"?" selected":""}>Male</option><option value="F"${gf==="F"?" selected":""}>Female</option></select></label></div>
+  ${sel?`<div class="row" style="justify-content:space-between;margin:18px 0 4px"><h3>${esc(sel[2][idx])} <span class="mute">(${list.length}, by Roll No)</span></h3>${list.length?`<button data-copy="${esc(list.map(p=>p.n+" - "+p.roll).join("\n"))}">Copy these names</button>`:""}</div>${list.map(row).join("")||`<div class="card"><p class="mute">Nobody has picked this yet.</p></div>`}`:`<p class="mute" style="text-align:center;margin-top:18px">Pick an interest to see who chose it.</p>`}
   <p><button id="adm-reload">Refresh</button></p>`;
 }
 function render(){
